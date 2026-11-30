@@ -3,6 +3,7 @@ import os
 import pickle
 import platform
 import tarfile
+import time
 import urllib.request
 import warnings
 from dataclasses import asdict, dataclass
@@ -1025,6 +1026,7 @@ def predict(  # noqa: C901, PLR0915, PLR0912
     # Process inputs
     ccd_path = cache / "ccd.pkl"
     mol_dir = cache / "mols"
+    preprocessing_started = time.perf_counter()
     process_inputs(
         data=data,
         out_dir=out_dir,
@@ -1037,6 +1039,7 @@ def predict(  # noqa: C901, PLR0915, PLR0912
         preprocessing_threads=preprocessing_threads,
         max_msa_seqs=max_msa_seqs,
     )
+    click.echo(f"[BOLTZ_TIMING] preprocessing_seconds={time.perf_counter() - preprocessing_started:.3f}")
 
     # Load manifest
     manifest = Manifest.load(out_dir / "processed" / "manifest.json")
@@ -1187,11 +1190,13 @@ def predict(  # noqa: C901, PLR0915, PLR0912
         model_module.eval()
 
         # Compute structure predictions
+        structure_started = time.perf_counter()
         trainer.predict(
             model_module,
             datamodule=data_module,
             return_predictions=False,
         )
+        click.echo(f"[BOLTZ_TIMING] structure_seconds={time.perf_counter() - structure_started:.3f}")
 
     # Check if affinity predictions are needed
     if any(r.affinity for r in manifest.records):
@@ -1259,11 +1264,13 @@ def predict(  # noqa: C901, PLR0915, PLR0912
         model_module.eval()
 
         trainer.callbacks[0] = pred_writer
+        affinity_started = time.perf_counter()
         trainer.predict(
             model_module,
             datamodule=data_module,
             return_predictions=False,
         )
+        click.echo(f"[BOLTZ_TIMING] affinity_seconds={time.perf_counter() - affinity_started:.3f}")
 
 
 if __name__ == "__main__":

@@ -4,11 +4,15 @@ from __future__ import annotations
 
 from pathlib import Path
 import csv
+import hashlib
 import logging
 from statistics import median
 import time
 from typing import Any
 
+import yaml
+
+from repurposing_pipeline.boltz_msa import prepare_msa, protein_sequences
 from repurposing_pipeline.io import (
     ensure_run_paths,
     load_checkpoint,
@@ -38,6 +42,19 @@ def _percentile(sorted_values: list[float], q: float) -> float:
     upper = min(lower + 1, len(sorted_values) - 1)
     frac = pos - lower
     return sorted_values[lower] * (1.0 - frac) + sorted_values[upper] * frac
+
+
+def _msa_checkpoint_tag(mode: str, server_url: str, local_path: Path | None,
+                        template_text: str) -> str:
+    """Fingerprint inputs that make Boltz predictions MSA-configuration-specific."""
+    digest = hashlib.sha256()
+    digest.update(f"{mode}|{server_url}|{template_text}".encode())
+    if mode == "local" and local_path is not None:
+        candidates = sorted(local_path.glob("*.a3m")) if local_path.is_dir() else [local_path]
+        for candidate in candidates:
+            digest.update(candidate.name.encode())
+            digest.update(candidate.read_bytes())
+    return digest.hexdigest()[:16]
 
 
 def _select_boltz_candidates(
@@ -187,12 +204,16 @@ def run_pipeline(
     boltz_gpu_ids: list[int] | None = None,
     boltz_min_gpu_memory_mb: int = 0,
     affinity_cfg: dict[str, Any] | None = None,
+    boltz_msa_mode: str = "empty",
+    boltz_msa_cache_dir: Path | None = None,
+    boltz_msa_path: Path | None = None,
+    boltz_msa_server_url: str = "https://api.colabfold.com",
 ) -> Path:
     """Execute the repurposing pipeline and write final_results.csv."""
     if targets:
         if not run_vina:
             raise ValueError("Multi-target protocol requires Vina docking")
-        return _run_multitarget(input_csv, runs_root, run_id, targets, run_boltz, boltz_max_molecules, boltz_vina_quantile, boltz_conda_env, boltz_python_executable, boltz_gpu_ids or [0], boltz_min_gpu_memory_mb, dict(num_processors=vina_num_processors, vina_cpu_per_job=vina_cpu_per_job, exhaustiveness=vina_exhaustiveness, n_poses=vina_n_poses, write_n_poses=vina_write_n_poses, energy_range=vina_energy_range, fallback_score=vina_fallback_score, timeout_seconds=vina_timeout_seconds, max_mw=vina_max_mw, sf_name=vina_sf_name, embed_seed=vina_embed_seed, vina_seed=vina_seed, save_every=vina_save_every))
+        return _run_multitarget(input_csv, runs_root, run_id, targets, run_boltz, boltz_max_molecules, boltz_vina_quantile, boltz_conda_env, boltz_python_executable, boltz_gpu_ids or [0], boltz_min_gpu_memory_mb, dict(num_processors=vina_num_processors, vina_cpu_per_job=vina_cpu_per_job, exhaustiveness=vina_exhaustiveness, n_poses=vina_n_poses, write_n_poses=vina_write_n_poses, energy_range=vina_energy_range, fallback_score=vina_fallback_score, timeout_seconds=vina_timeout_seconds, max_mw=vina_max_mw, sf_name=vina_sf_name, embed_seed=vina_embed_seed, vina_seed=vina_seed, save_every=vina_save_every), boltz_msa_mode, boltz_msa_cache_dir or (runs_root / ".boltz_msa_cache"), boltz_msa_path, boltz_msa_server_url)
     run_paths = ensure_run_paths(runs_root, run_id)
     logger = _build_run_logger(run_paths.logs)
     logger.info("Starting run_id=%s input_csv=%s", run_id, input_csv)
@@ -411,7 +432,12 @@ def run_pipeline(
             writer.writerows(rows_for_csv)
         logger.info("Vina CSV written to %s", vina_csv_path)
 
-    boltz_checkpoint = load_checkpoint(run_paths.checkpoints, "boltz")
+    msa_checkpoint_tag = _msa_checkpoint_tag(
+        boltz_msa_mode, boltz_msa_server_url, boltz_msa_path,
+        boltz_template_path.read_text() if boltz_template_path else "",
+    )
+    boltz_checkpoint_name = f"boltz_{msa_checkpoint_tag}"
+    boltz_checkpoint = load_checkpoint(run_paths.checkpoints, boltz_checkpoint_name)
     boltz_by_id = boltz_checkpoint.get("by_molecule", {}) if boltz_checkpoint else {}
 
     if run_boltz and boltz_selected_ids:
@@ -436,9 +462,13 @@ def run_pipeline(
                 boltz_conda_env=boltz_conda_env,
                 boltz_python_executable=boltz_python_executable,
                 min_gpu_memory_mb=boltz_min_gpu_memory_mb,
+                msa_mode=boltz_msa_mode,
+                msa_cache_dir=boltz_msa_cache_dir or (runs_root / ".boltz_msa_cache"),
+                msa_local_path=boltz_msa_path,
+                msa_server_url=boltz_msa_server_url,
             )
             boltz_by_id.update(parallel_results)
-            save_checkpoint(run_paths.checkpoints, "boltz", {"by_molecule": boltz_by_id})
+            save_checkpoint(run_paths.checkpoints, boltz_checkpoint_name, {"by_molecule": boltz_by_id})
 
     for row in prepared_rows:
         molecule_id = row["molecule_id"]
@@ -519,7 +549,7 @@ def run_pipeline(
             merged["error"] = merged.get("error", "Boltz stage failed")
         results.append(merged)
 
-    save_checkpoint(run_paths.checkpoints, "boltz", {"by_molecule": boltz_by_id})
+    save_checkpoint(run_paths.checkpoints, boltz_checkpoint_name, {"by_molecule": boltz_by_id})
 
     ranked = apply_ranking(results)
     final_csv = write_final_results(ranked, run_paths.output / "final_results.csv")
@@ -534,6 +564,8 @@ def _run_multitarget(
     boltz_conda_env: str | None,
     boltz_python_executable: str | None, boltz_gpu_ids: list[int],
     boltz_min_gpu_memory_mb: int, vina_options: dict[str, Any],
+    boltz_msa_mode: str, boltz_msa_cache_dir: Path, boltz_msa_path: Path | None,
+    boltz_msa_server_url: str,
 ) -> Path:
     """Dock every target, intersect favorable quartiles, then predict each pair."""
     if len(targets) != 2:
@@ -615,9 +647,33 @@ def _run_multitarget(
             template = paths.root / f"affinity_{name}.yaml"
             build_affinity_template_from_pdb(source, template, tuple(float(x) for x in target["box_center"]), radius=8.0, chain_id="A")
             templates[name] = template
-    boltz_checkpoint = load_checkpoint(paths.checkpoints, "boltz_multi")
-    boltz_by_pair = boltz_checkpoint.get("by_pair", {})
+    templates_signature = "|".join(templates[name].read_text() for name in names if name in templates)
+    msa_checkpoint_tag = _msa_checkpoint_tag(
+        boltz_msa_mode, boltz_msa_server_url, boltz_msa_path, templates_signature,
+    )
+    boltz_checkpoint_name = f"boltz_multi_{msa_checkpoint_tag}"
+    boltz_checkpoint = load_checkpoint(paths.checkpoints, boltz_checkpoint_name)
+    boltz_by_pair = boltz_checkpoint.get("by_pair", {}) if boltz_checkpoint else {}
     if run_boltz and eligible:
+        # Resolve every target MSA serially before the first GPU worker starts.
+        # Identical target sequences collapse to one content-addressed request.
+        seen_sequences: set[str] = set()
+        if boltz_msa_mode != "empty":
+            for name in names:
+                template_payload = yaml.safe_load(templates[name].read_text(encoding="utf-8"))
+                for sequence in protein_sequences(template_payload):
+                    if sequence in seen_sequences:
+                        continue
+                    seen_sequences.add(sequence)
+                    prepared_msa = prepare_msa(
+                        sequence, boltz_msa_cache_dir, boltz_msa_mode,
+                        local_path=boltz_msa_path, server_url=boltz_msa_server_url,
+                    )
+                    assert prepared_msa is not None
+                    print(
+                        f"Boltz MSA {prepared_msa.source}: {prepared_msa.path} "
+                        f"({prepared_msa.elapsed_seconds:.3f}s)"
+                    )
         smiles_by_id = {row["molecule_id"]: row["smiles"] for row in prepared}
         for name in names:
             pending_pairs = [
@@ -639,9 +695,13 @@ def _run_multitarget(
                 boltz_conda_env=boltz_conda_env,
                 boltz_python_executable=boltz_python_executable,
                 min_gpu_memory_mb=boltz_min_gpu_memory_mb,
+                msa_mode=boltz_msa_mode,
+                msa_cache_dir=boltz_msa_cache_dir,
+                msa_local_path=boltz_msa_path,
+                msa_server_url=boltz_msa_server_url,
             )
             boltz_by_pair.update({f"{name}:{mol_id}": value for mol_id, value in parallel.items()})
-            save_checkpoint(paths.checkpoints, "boltz_multi", {"by_pair": boltz_by_pair})
+            save_checkpoint(paths.checkpoints, boltz_checkpoint_name, {"by_pair": boltz_by_pair})
     results = []
     for row in prepared:
         mol_id = row["molecule_id"]
@@ -673,7 +733,7 @@ def _run_multitarget(
                             template_path=templates.get(name), boltz_conda_env=boltz_conda_env,
                             boltz_python_executable=boltz_python_executable,
                         )
-                    save_checkpoint(paths.checkpoints, "boltz_multi", {"by_pair": boltz_by_pair})
+                    save_checkpoint(paths.checkpoints, boltz_checkpoint_name, {"by_pair": boltz_by_pair})
                 result.update({f"{name}_{key}": value for key, value in boltz_by_pair[pair_key].items()})
             if run_boltz and any(result.get(f"{name}_boltz_status") == "failed" for name in names):
                 result.update(status="failed", error="Boltz failed for at least one target")

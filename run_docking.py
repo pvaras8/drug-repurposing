@@ -93,6 +93,18 @@ def _parse_args() -> argparse.Namespace:
         help="Absolute Python path for Boltz env (overrides --boltz-conda-env)",
     )
     parser.add_argument(
+        "--boltz-msa-mode", choices=("empty", "auto", "local"), default=None,
+        help="Boltz MSA policy (default: empty; auto caches ColabFold; local uses --boltz-msa-path)",
+    )
+    parser.add_argument(
+        "--boltz-msa-path", default="",
+        help="Existing .a3m file, or hash-addressed A3M directory, for local MSA mode",
+    )
+    parser.add_argument(
+        "--boltz-msa-cache-dir", default="",
+        help="Persistent shared MSA cache (default: <runs-root>/.boltz_msa_cache)",
+    )
+    parser.add_argument(
         "--allow-non-protonated-receptor",
         action="store_true",
         help="Continue even if receptor appears weakly protonated",
@@ -229,6 +241,23 @@ def main() -> None:
     if len(set(boltz_gpu_ids)) != len(boltz_gpu_ids):
         raise ValueError("boltz_gpu_ids must not contain duplicates")
     boltz_min_gpu_memory_mb = max(0, int(vina_cfg.get("boltz_min_gpu_memory_mb", 0)))
+    boltz_msa_mode = str(vina_cfg.get("boltz_msa_mode", "empty"))
+    if args.boltz_msa_mode is not None:
+        boltz_msa_mode = args.boltz_msa_mode
+    if boltz_msa_mode not in {"empty", "auto", "local"}:
+        raise ValueError("boltz_msa_mode must be empty, auto, or local")
+    boltz_msa_path_raw = args.boltz_msa_path or str(vina_cfg.get("boltz_msa_path", ""))
+    boltz_msa_path = Path(boltz_msa_path_raw).resolve() if boltz_msa_path_raw else None
+    if boltz_msa_mode == "local" and boltz_msa_path is None:
+        raise ValueError("--boltz-msa-path is required with --boltz-msa-mode local")
+    boltz_msa_cache_raw = args.boltz_msa_cache_dir or str(vina_cfg.get("boltz_msa_cache_dir", ""))
+    boltz_msa_cache_dir = (
+        Path(boltz_msa_cache_raw).resolve() if boltz_msa_cache_raw
+        else (runs_root / ".boltz_msa_cache")
+    )
+    boltz_msa_server_url = str(
+        vina_cfg.get("boltz_msa_server_url", "https://api.colabfold.com")
+    ).rstrip("/")
     affinity_cfg: dict = dict(vina_cfg.get("affinity", {"enabled": False}))
     affinity_cfg.setdefault("enabled", False)
     validate_affinity_cfg(affinity_cfg)
@@ -305,6 +334,10 @@ def main() -> None:
         boltz_gpu_ids=boltz_gpu_ids,
         boltz_min_gpu_memory_mb=boltz_min_gpu_memory_mb,
         targets=targets,
+        boltz_msa_mode=boltz_msa_mode,
+        boltz_msa_cache_dir=boltz_msa_cache_dir,
+        boltz_msa_path=boltz_msa_path,
+        boltz_msa_server_url=boltz_msa_server_url,
     )
 
     print(f"Docking setup: {setup_json}")

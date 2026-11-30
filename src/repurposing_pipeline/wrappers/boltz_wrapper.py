@@ -14,6 +14,7 @@ from typing import Any
 
 import yaml
 
+from repurposing_pipeline.boltz_msa import apply_msas, prepare_msa, protein_sequences
 from repurposing_pipeline.parsers.boltz_parser import parse_boltz_metrics, parse_boltz_metrics_from_csv
 
 
@@ -41,6 +42,10 @@ def run_boltz_parallel(
     boltz_conda_env: str | None = None,
     boltz_python_executable: str | None = None,
     min_gpu_memory_mb: int = 0,
+    msa_mode: str = "empty",
+    msa_cache_dir: Path | None = None,
+    msa_local_path: Path | None = None,
+    msa_server_url: str = "https://api.colabfold.com",
 ) -> dict[str, dict[str, Any]]:
     """Run one multi-ligand Boltz batch per GPU and merge by molecule id.
 
@@ -61,9 +66,40 @@ def run_boltz_parallel(
             for molecule_id, _ in molecules
         }
 
+    template = yaml.safe_load(template_path.read_text(encoding="utf-8"))
+    msa_started = time.perf_counter()
+    prepared_msas = []
+    if msa_mode == "empty":
+        apply_msas(template, None)
+        msa_namespace = "empty"
+    else:
+        if msa_cache_dir is None:
+            raise ValueError("msa_cache_dir is required for Boltz MSA auto/local modes")
+        paths_by_sequence = {}
+        for sequence in protein_sequences(template):
+            prepared = prepare_msa(
+                sequence=sequence,
+                cache_dir=msa_cache_dir,
+                mode=msa_mode,
+                local_path=msa_local_path,
+                server_url=msa_server_url,
+            )
+            assert prepared is not None
+            prepared_msas.append(prepared)
+            paths_by_sequence[sequence] = prepared.path
+        apply_msas(template, paths_by_sequence)
+        namespace_hash = hashlib.sha256(
+            "|".join(item.cache_key for item in prepared_msas).encode()
+        ).hexdigest()[:16]
+        msa_namespace = f"{msa_mode}_{namespace_hash}"
+    msa_elapsed = time.perf_counter() - msa_started
+    # Prediction artifacts are configuration-namespaced, so old empty-MSA
+    # JSON files can never satisfy an MSA-enabled run (or vice versa).
+    logs_dir = logs_dir / msa_namespace
+    boltz_results_dir = boltz_results_dir / msa_namespace
     logs_dir.mkdir(parents=True, exist_ok=True)
     boltz_results_dir.mkdir(parents=True, exist_ok=True)
-    template = yaml.safe_load(template_path.read_text(encoding="utf-8"))
+    msa_sources = sorted({item.source for item in prepared_msas}) or ["empty"]
     shards: list[list[tuple[str, str]]] = [[] for _ in gpu_ids]
     for index, molecule in enumerate(molecules):
         shards[index % len(gpu_ids)].append(molecule)
@@ -173,6 +209,9 @@ def run_boltz_parallel(
                     "boltz_worker": worker_index,
                     "boltz_log": str(log_path),
                     "boltz_output_dir": str(result_dir),
+                    "boltz_msa_mode": msa_mode,
+                    "boltz_msa_source": ",".join(msa_sources),
+                    "boltz_msa_seconds": msa_elapsed,
                 }
             except Exception as exc:
                 detail = process_error or f"Boltz exit code {process_returncode}; {exc}"
@@ -183,6 +222,9 @@ def run_boltz_parallel(
                     "boltz_worker": worker_index,
                     "boltz_log": str(log_path),
                     "boltz_output_dir": str(result_dir),
+                    "boltz_msa_mode": msa_mode,
+                    "boltz_msa_source": ",".join(msa_sources),
+                    "boltz_msa_seconds": msa_elapsed,
                 }
         elapsed = time.perf_counter() - shard_started
         with log_path.open("a", encoding="utf-8") as log_file:
@@ -190,6 +232,10 @@ def run_boltz_parallel(
             log_file.write(
                 f"[BOLTZ] wall_seconds={elapsed:.3f} molecules={len(shard)} "
                 f"molecules_per_minute={throughput:.4f}\n"
+            )
+            log_file.write(
+                f"[BOLTZ] msa_mode={msa_mode} msa_source={','.join(msa_sources)} "
+                f"msa_seconds={msa_elapsed:.3f}\n"
             )
         return shard_results
 

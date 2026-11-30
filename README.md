@@ -124,3 +124,37 @@ For two targets, create a JSON file like this and pass it with `--targets-json t
 ```
 
 For one target, use the existing `--receptor-ready-pdbqt`, `--receptor-pdb`, `--pocket-center`, and `--pocket-size` options. The pipeline sends at most 70 molecules to Boltz by default. For two targets it first intersects the two favorable quartiles, then selects up to 70 from that intersection using the sum of their docking ranks across both targets. `--boltz-max-molecules` changes this limit.
+
+### Persistent Boltz MSA cache
+
+The pipeline defaults to `--boltz-msa-mode empty`, preserving previous experiments. `auto` extracts every unique protein sequence from the generated Boltz templates, downloads its ColabFold MSA once before GPU workers start, validates the A3M query, and stores it permanently under `<runs-root>/.boltz_msa_cache`. Each ligand YAML then references that same absolute A3M path; prediction commands do not use `--use_msa_server`. A sequence and its generation parameters identify the cache entry, so a shared LUSTRE cache can be reused across runs and projects. Logs report `msa_source=downloaded` or `reused` and separate MSA time from Boltz's preprocessing, structure, and affinity timing markers.
+
+MSA-enabled and empty-MSA checkpoints, logs, and Boltz outputs are namespaced independently. A failed or mismatched MSA stops Boltz instead of falling back to single-sequence mode. Cleaning a run directory does not remove a cache located outside it.
+
+Small Mirmidon test (replace receptor and CSV paths as needed):
+
+```bash
+conda activate boltz2
+cd /LUSTRE/users/pvaras/drug-repurposing
+python run_docking.py \
+  --input-csv input_csvs/drugbank_smiles_con_id.csv \
+  --receptor-ready-pdbqt /LUSTRE/users/pvaras/targets/DYRK1A.pdbqt \
+  --receptor-pdb /LUSTRE/users/pvaras/targets/DYRK1A.pdb \
+  --run-id dyrk1a_msa_smoke --limit 2 --run-boltz --no-prompt \
+  --boltz-conda-env boltz2 --boltz-msa-mode auto \
+  --boltz-msa-cache-dir /LUSTRE/users/pvaras/boltz_msa_cache
+```
+
+Run the same command again (or use a new `--run-id`) to verify `msa_source=reused` in `runs/<run-id>/logs/*/boltz_worker_*.log`. Full pipeline:
+
+```bash
+python run_docking.py \
+  --input-csv input_csvs/drugbank_smiles_con_id.csv \
+  --receptor-ready-pdbqt /LUSTRE/users/pvaras/targets/DYRK1A.pdbqt \
+  --receptor-pdb /LUSTRE/users/pvaras/targets/DYRK1A.pdb \
+  --run-id dyrk1a_msa_full --run-boltz --no-prompt \
+  --boltz-conda-env boltz2 --boltz-msa-mode auto \
+  --boltz-msa-cache-dir /LUSTRE/users/pvaras/boltz_msa_cache
+```
+
+For a supplied MSA use `--boltz-msa-mode local --boltz-msa-path /path/to/query.a3m`. For multiple distinct target sequences, `--boltz-msa-path` may be a directory containing `<cache-key>.a3m`; `auto` is normally simpler.

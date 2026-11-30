@@ -32,5 +32,8 @@
   "boltz_num_gpus": 4,
   "boltz_gpu_ids": [0, 1, 2, 3],
   "boltz_min_gpu_memory_mb": 0,
+  "boltz_msa_mode": "empty",
+  "boltz_msa_cache_dir": "",
+  "boltz_msa_server_url": "https://api.colabfold.com",
   "boltz_max_molecules": null
 }
