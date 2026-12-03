@@ -5,8 +5,12 @@ from __future__ import annotations
 from pathlib import Path
 import csv
 import hashlib
+import importlib.metadata
 import logging
+import platform
 from statistics import median
+import subprocess
+import sys
 import time
 from typing import Any
 
@@ -15,10 +19,13 @@ import yaml
 from repurposing_pipeline.boltz_msa import prepare_msa, protein_sequences
 from repurposing_pipeline.io import (
     ensure_run_paths,
+    content_sha256,
     load_checkpoint,
     read_input_csv,
     save_checkpoint,
+    validate_run_compatibility,
     write_final_results,
+    write_selected_candidates,
 )
 from repurposing_pipeline.ligand_prep import prepare_ligands
 from repurposing_pipeline.ranking import apply_ranking
@@ -62,7 +69,7 @@ def _select_boltz_candidates(
     max_molecules: int | None,
     quantile: float = 0.25,
 ) -> tuple[set[str], float | None]:
-    """Select Vina scores up to ``quantile``, capped to the best scores."""
+    """Select lower-is-better scores up to ``quantile``, capped to the best."""
     if max_molecules is not None and max_molecules <= 0:
         raise ValueError("max_molecules must be greater than zero")
     if not 0.0 < quantile <= 1.0:
@@ -72,13 +79,150 @@ def _select_boltz_candidates(
 
     scores = [score for _, score in completed_scores_with_id]
     sorted_scores = sorted(scores)
-    # Vina reports binding energy: a more negative score is always preferable.
+    # Both supported selection methods use lower (more negative) values.
     quartile_threshold = _percentile(sorted_scores, quantile)
     favorable = [(molecule_id, score) for molecule_id, score in completed_scores_with_id
                  if score <= quartile_threshold]
     favorable.sort(key=lambda item: (item[1], item[0]))
 
     return {molecule_id for molecule_id, _ in (favorable[:max_molecules] if max_molecules is not None else favorable)}, quartile_threshold
+
+
+def _selection_scores(
+    vina_by_id: dict[str, dict[str, Any]],
+    svr_scores: dict[str, float] | None,
+    *,
+    use_svr: bool,
+    fallback_to_vina: bool = False,
+) -> tuple[list[tuple[str, float]], str, list[str]]:
+    """Set one homogeneous candidate-selection score pool.
+
+    Vina and the configured SVR both report kcal/mol-like affinity/energy
+    values in this workflow; lower (more negative) values are preferred.
+    """
+    completed = {
+        molecule_id: item for molecule_id, item in vina_by_id.items()
+        if item.get("docking_status") == "completed" and item.get("vina_score") is not None
+    }
+    missing: list[str] = []
+    method = "vina"
+    if use_svr:
+        scores = svr_scores or {}
+        for molecule_id, score in scores.items():
+            if molecule_id in completed:
+                completed[molecule_id]["svr_score"] = float(score)
+        missing = sorted(set(completed) - set(scores))
+        if missing and not fallback_to_vina:
+            for molecule_id, item in completed.items():
+                item["svr_affinity_status"] = "failed" if molecule_id in missing else "completed"
+                if molecule_id in missing:
+                    item["svr_error"] = "SVR prediction missing"
+            raise RuntimeError(
+                "SVR candidate-selection pool is incomplete; no mixed-score selection was "
+                f"performed. Missing predictions for: {', '.join(missing)}"
+            )
+        if not missing:
+            method = "svr"
+        # An explicit fallback always switches the entire pool to Vina.
+    selected_scores: list[tuple[str, float]] = []
+    for molecule_id, item in completed.items():
+        if method == "svr":
+            score = float((svr_scores or {})[molecule_id])
+            item["svr_score"] = score
+            item["svr_affinity_status"] = "completed"
+        else:
+            score = float(item["vina_score"])
+            if use_svr:
+                item["svr_affinity_status"] = "fallback_to_vina"
+        item["selection_score"] = score
+        item["selection_score_method"] = method
+        selected_scores.append((molecule_id, score))
+    return selected_scores, method, missing
+
+
+def _merge_input_metadata(
+    computed: dict[str, Any], source: dict[str, Any],
+) -> dict[str, Any]:
+    """Preserve input metadata; prefix collisions so computed values always win."""
+    internal = {"prepared_smiles_path", "ligand_prep_error", "ligand_prep_status"}
+    computed_names = {
+        "canonical_smiles", "docking_status", "vina_score", "vina_error",
+        "svr_score", "svr_affinity_status", "svr_error", "selection_score",
+        "selection_score_method", "boltz_status", "status", "error", "pIC50",
+        "boltz_score", "final_score", "boltz_rank", "final_rank", "pass_to_boltz",
+    }
+    merged = dict(computed)
+    for key, value in source.items():
+        if key in internal or key == "canonical_smiles":
+            continue
+        if key in computed_names or key.startswith("boltz_") or key.endswith("_vina_score"):
+            merged[f"input__{key}"] = value
+        elif key not in merged:
+            merged[key] = value
+        elif merged[key] != value and key not in {"molecule_id", "smiles"}:
+            merged[f"input__{key}"] = value
+    return merged
+
+
+def _software_identity() -> dict[str, Any]:
+    versions: dict[str, str] = {"python": platform.python_version()}
+    for package in ("rdkit", "vina", "boltz"):
+        try:
+            versions[package] = importlib.metadata.version(package)
+        except importlib.metadata.PackageNotFoundError:
+            versions[package] = "not-installed"
+    try:
+        commit = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parents[2],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        commit = "unknown"
+    return {"versions": versions, "git_commit": commit, "platform": sys.platform}
+
+
+def _experiment_identity(
+    input_csv: Path,
+    rows: list[dict[str, str]],
+    receptor_path: Path | None,
+    docking_setup: dict[str, Any] | None,
+    scientific_config: dict[str, Any],
+) -> dict[str, Any]:
+    affinity = dict(scientific_config.get("affinity") or {})
+    project_dir = Path(str(affinity.get("project_dir") or "."))
+    def model_path(key: str) -> Path:
+        candidate = Path(str(affinity[key]))
+        return candidate if candidate.is_absolute() else project_dir / candidate
+
+    model_files = {
+        key: {
+            "path": str(model_path(key)),
+            "sha256": content_sha256(model_path(key)),
+        }
+        for key in ("svr_model", "svr_meta", "dimenet_model") if affinity.get(key)
+    }
+    receptor_files: dict[str, Any] = {}
+    for key, value in {
+        "receptor_pdbqt": receptor_path,
+        "receptor_pdb": Path(str((docking_setup or {}).get("receptor_pdb", "")))
+        if (docking_setup or {}).get("receptor_pdb") else None,
+    }.items():
+        receptor_files[key] = {
+            "path": str(value) if value else None,
+            "sha256": content_sha256(value),
+        }
+    return {
+        "schema_version": 1,
+        "input_csv": {"sha256": content_sha256(input_csv)},
+        "molecules": [
+            {"molecule_id": row["molecule_id"], "smiles": row["smiles"]} for row in rows
+        ],
+        "receptors": receptor_files,
+        "docking_setup": docking_setup,
+        "scientific_config": scientific_config,
+        "model_files": model_files,
+        "software": _software_identity(),
+    }
 
 
 def _build_run_logger(logs_dir: Path) -> logging.Logger:
@@ -202,6 +346,7 @@ def run_pipeline(
     boltz_conda_env: str | None = None,
     boltz_python_executable: str | None = None,
     boltz_gpu_ids: list[int] | None = None,
+    boltz_requested_num_gpus: int | None = None,
     boltz_min_gpu_memory_mb: int = 0,
     affinity_cfg: dict[str, Any] | None = None,
     boltz_msa_mode: str = "empty",
@@ -213,13 +358,47 @@ def run_pipeline(
     if targets:
         if not run_vina:
             raise ValueError("Multi-target protocol requires Vina docking")
-        return _run_multitarget(input_csv, runs_root, run_id, targets, run_boltz, boltz_max_molecules, boltz_vina_quantile, boltz_conda_env, boltz_python_executable, boltz_gpu_ids or [0], boltz_min_gpu_memory_mb, dict(num_processors=vina_num_processors, vina_cpu_per_job=vina_cpu_per_job, exhaustiveness=vina_exhaustiveness, n_poses=vina_n_poses, write_n_poses=vina_write_n_poses, energy_range=vina_energy_range, fallback_score=vina_fallback_score, timeout_seconds=vina_timeout_seconds, max_mw=vina_max_mw, sf_name=vina_sf_name, embed_seed=vina_embed_seed, vina_seed=vina_seed, save_every=vina_save_every), boltz_msa_mode, boltz_msa_cache_dir or (runs_root / ".boltz_msa_cache"), boltz_msa_path, boltz_msa_server_url)
+        return _run_multitarget(input_csv, runs_root, run_id, targets, run_boltz, boltz_max_molecules, boltz_vina_quantile, boltz_conda_env, boltz_python_executable, boltz_gpu_ids or [0], boltz_requested_num_gpus, boltz_min_gpu_memory_mb, dict(num_processors=vina_num_processors, vina_cpu_per_job=vina_cpu_per_job, exhaustiveness=vina_exhaustiveness, n_poses=vina_n_poses, write_n_poses=vina_write_n_poses, energy_range=vina_energy_range, fallback_score=vina_fallback_score, timeout_seconds=vina_timeout_seconds, max_mw=vina_max_mw, sf_name=vina_sf_name, embed_seed=vina_embed_seed, vina_seed=vina_seed, save_every=vina_save_every), boltz_msa_mode, boltz_msa_cache_dir or (runs_root / ".boltz_msa_cache"), boltz_msa_path, boltz_msa_server_url)
     run_paths = ensure_run_paths(runs_root, run_id)
+    rows = read_input_csv(input_csv)
+    scientific_config = {
+        "run_vina": run_vina,
+        "vina": {
+            "num_processors": vina_num_processors, "cpu_per_job": vina_cpu_per_job,
+            "exhaustiveness": vina_exhaustiveness, "n_poses": vina_n_poses,
+            "write_n_poses": vina_write_n_poses, "energy_range": vina_energy_range,
+            "fallback_score": vina_fallback_score, "timeout_seconds": vina_timeout_seconds,
+            "max_mw": vina_max_mw, "sf_name": vina_sf_name,
+            "embed_seed": vina_embed_seed, "seed": vina_seed,
+        },
+        "affinity": affinity_cfg or {"enabled": False},
+        "boltz": {
+            "enabled": run_boltz, "max_molecules": boltz_max_molecules,
+            "selection_quantile": boltz_vina_quantile, "gpu_ids": boltz_gpu_ids,
+            "requested_num_gpus": boltz_requested_num_gpus,
+            "min_gpu_memory_mb": boltz_min_gpu_memory_mb,
+            "conda_env": boltz_conda_env, "python_executable": boltz_python_executable,
+        },
+        "msa": {
+            "mode": boltz_msa_mode, "path": str(boltz_msa_path) if boltz_msa_path else None,
+            "path_sha256": content_sha256(boltz_msa_path), "server_url": boltz_msa_server_url,
+        },
+    }
+    validate_run_compatibility(
+        run_paths.checkpoints,
+        _experiment_identity(input_csv, rows, receptor_path, docking_setup, scientific_config),
+    )
     logger = _build_run_logger(run_paths.logs)
     logger.info("Starting run_id=%s input_csv=%s", run_id, input_csv)
-
-    rows = read_input_csv(input_csv)
     logger.info("Loaded %s valid input rows", len(rows))
+    if docking_setup is not None:
+        save_checkpoint(run_paths.output, "docking_setup", docking_setup)
+    logger.info(
+        "Boltz GPU configuration requested=%s effective_count=%s effective_devices=%s",
+        boltz_requested_num_gpus,
+        len(boltz_gpu_ids or []),
+        boltz_gpu_ids or [],
+    )
 
     prep_checkpoint = load_checkpoint(run_paths.checkpoints, "ligand_prep")
     if prep_checkpoint:
@@ -286,22 +465,25 @@ def run_pipeline(
     elif run_vina and docking_setup is None:
         logger.info("Skipping Vina docking: docking setup metadata missing")
 
-    if affinity_cfg and affinity_cfg.get("enabled"):
+    affinity_enabled = bool(affinity_cfg and affinity_cfg.get("enabled"))
+    svr_scores: dict[str, float] | None = None
+    svr_failure: Exception | None = None
+    if affinity_enabled:
         protein_pdb = str((docking_setup or {}).get("receptor_pdb", "") or "")
         logger.info("Running SVR affinity prediction")
         svr_started = time.perf_counter()
-        svr_scores = run_svr_affinity(
-            vina_by_id=vina_by_id,
-            affinity=affinity_cfg,
-            output_dir=run_paths.output,
-            protein_pdb=protein_pdb,
-            num_workers=int(affinity_cfg.get("num_workers", vina_num_processors)),
-        )
-        for mol_id, svr_score in svr_scores.items():
-            if mol_id in vina_by_id:
-                vina_by_id[mol_id]["vina_score"] = svr_score
-                vina_by_id[mol_id]["svr_score"] = svr_score
-                vina_by_id[mol_id]["svr_affinity_status"] = "OK"
+        try:
+            svr_scores = run_svr_affinity(
+                vina_by_id=vina_by_id,
+                affinity=affinity_cfg,
+                output_dir=run_paths.output,
+                protein_pdb=protein_pdb,
+                num_workers=int(affinity_cfg.get("num_workers", vina_num_processors)),
+            )
+        except Exception as exc:
+            svr_scores = {}
+            svr_failure = exc
+            logger.exception("SVR affinity prediction failed")
         svr_elapsed = time.perf_counter() - svr_started
         svr_rate = len(svr_scores) * 60.0 / svr_elapsed if svr_elapsed > 0 else 0.0
         logger.info(
@@ -309,11 +491,35 @@ def run_pipeline(
             len(svr_scores), svr_elapsed, svr_rate,
         )
 
-    completed_scores_with_id = [
-        (molecule_id, float(item.get("vina_score")))
-        for molecule_id, item in vina_by_id.items()
-        if item.get("docking_status") == "completed" and item.get("vina_score") is not None
-    ]
+    fallback_to_vina = bool((affinity_cfg or {}).get("fallback_to_vina", False))
+    try:
+        completed_scores_with_id, selection_method, missing_svr = _selection_scores(
+            vina_by_id, svr_scores, use_svr=affinity_enabled,
+            fallback_to_vina=fallback_to_vina,
+        )
+        if svr_failure is not None and not fallback_to_vina:
+            raise RuntimeError(f"SVR affinity prediction failed: {svr_failure}") from svr_failure
+    except Exception:
+        save_checkpoint(run_paths.checkpoints, "vina", {"by_molecule": vina_by_id})
+        diagnostic_path = run_paths.output / "svr_diagnostics.csv"
+        diagnostic_rows = [
+            {
+                "molecule_id": molecule_id,
+                "svr_affinity_status": item.get("svr_affinity_status", "failed"),
+                "svr_error": item.get("svr_error", str(svr_failure or "SVR prediction missing")),
+                "vina_score": item.get("vina_score", ""),
+                "svr_score": item.get("svr_score", ""),
+            }
+            for molecule_id, item in vina_by_id.items()
+            if item.get("docking_status") == "completed"
+        ]
+        with diagnostic_path.open("w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=[
+                "molecule_id", "svr_affinity_status", "svr_error", "vina_score", "svr_score",
+            ])
+            writer.writeheader()
+            writer.writerows(diagnostic_rows)
+        raise
     completed_scores = [score for _, score in completed_scores_with_id]
     docking_median: float | None = median(completed_scores) if completed_scores else None
     quartile_threshold: float | None = None
@@ -327,21 +533,23 @@ def run_pipeline(
         )
 
     if boltz_selected_ids is not None and boltz_selected_ids:
-        print("Vina completed. Median docking score:", f"{docking_median:.4f}")
+        print(f"{selection_method.upper()} selection pool completed. Median score:", f"{docking_median:.4f}")
         print(
-            f"Selected best Vina molecules for Boltz: {len(boltz_selected_ids)} "
-            f"(Vina quantile {boltz_vina_quantile:g}, max {boltz_max_molecules})"
+            f"Selected best {selection_method.upper()} molecules for Boltz: {len(boltz_selected_ids)} "
+            f"(quantile {boltz_vina_quantile:g}, max {boltz_max_molecules})"
         )
         selected_rows = [
             row for row in prepared_rows if row["molecule_id"] in boltz_selected_ids
         ]
-        selected_rows.sort(key=lambda row: float(vina_by_id[row["molecule_id"]]["vina_score"]))
+        selected_rows.sort(key=lambda row: (
+            float(vina_by_id[row["molecule_id"]]["selection_score"]), row["molecule_id"]
+        ))
         for row in selected_rows:
             mol_id = row["molecule_id"]
-            score = float(vina_by_id[mol_id]["vina_score"])
+            score = float(vina_by_id[mol_id]["selection_score"])
             dbid = row.get("drugbank_id") or row.get("external_id") or ""
             label = f"{mol_id} ({dbid})" if dbid else mol_id
-            print(f"  - {label}: vina_score={score:.4f}")
+            print(f"  - {label}: selection_score={score:.4f} ({selection_method})")
 
     boltz_template_path: Path | None = None
     if run_boltz and boltz_selected_ids is not None and boltz_selected_ids:
@@ -395,13 +603,20 @@ def run_pipeline(
                     "drugbank_id": row.get("drugbank_id") or row.get("external_id") or "",
                     "smiles": row.get("smiles", ""),
                     "vina_score": docking.get("vina_score", ""),
+                    "svr_score": docking.get("svr_score", ""),
+                    "selection_score": docking.get("selection_score", ""),
+                    "selection_score_method": docking.get("selection_score_method", ""),
                     "docking_status": docking.get("docking_status", "missing"),
                     "vina_error": docking.get("vina_error", ""),
                     "vina_ligand_pdbqt": docking.get("vina_ligand_pdbqt", ""),
                     "vina_pose_pdbqt": docking.get("vina_pose_pdbqt", ""),
                     "pass_to_boltz": bool(boltz_selected_ids and mol_id in boltz_selected_ids),
                     "median_vina_score": docking_median if docking_median is not None else "",
+                    "median_selection_score": docking_median if docking_median is not None else "",
                     "last_quartile_threshold": (
+                        quartile_threshold if quartile_threshold is not None else ""
+                    ),
+                    "selection_quantile_threshold": (
                         quartile_threshold if quartile_threshold is not None else ""
                     ),
                     "boltz_vina_quantile": boltz_vina_quantile,
@@ -417,13 +632,18 @@ def run_pipeline(
                     "drugbank_id",
                     "smiles",
                     "vina_score",
+                    "svr_score",
+                    "selection_score",
+                    "selection_score_method",
                     "docking_status",
                     "vina_error",
                     "vina_ligand_pdbqt",
                     "vina_pose_pdbqt",
                     "pass_to_boltz",
                     "median_vina_score",
+                    "median_selection_score",
                     "last_quartile_threshold",
+                    "selection_quantile_threshold",
                     "boltz_vina_quantile",
                     "boltz_selection_limit",
                 ],
@@ -474,7 +694,7 @@ def run_pipeline(
         molecule_id = row["molecule_id"]
         input_smiles = row["smiles"]
         canonical_smiles = row.get("canonical_smiles")
-        base_result: dict[str, Any] = {
+        base_result: dict[str, Any] = _merge_input_metadata({
             "molecule_id": molecule_id,
             "dataset": row.get("dataset") or row.get("datasets", ""),
             "smiles": input_smiles,
@@ -484,7 +704,7 @@ def run_pipeline(
             "docking_status": "skipped",
             "status": "completed",
             "error": "",
-        }
+        }, row)
 
         if row.get("ligand_prep_status") != "completed":
             base_result["status"] = "failed"
@@ -511,7 +731,7 @@ def run_pipeline(
         if not pass_to_boltz:
             boltz_result = {
                 "boltz_status": "filtered_out_by_vina",
-                "error": "Filtered out by Vina quantile and top-score limit",
+                "error": f"Filtered out by {selection_method.upper()} quantile and top-score limit",
             }
         elif molecule_id in boltz_by_id and not (run_boltz and boltz_by_id[molecule_id].get("boltz_status") == "skipped"):
             boltz_result = boltz_by_id[molecule_id]
@@ -540,7 +760,9 @@ def run_pipeline(
             merged["error"] = merged.get("vina_error", "Vina stage failed")
         if merged.get("boltz_status") == "filtered_out_by_vina":
             merged["status"] = "filtered"
-            merged["error"] = "Did not pass Vina quantile and top-score limit for Boltz"
+            merged["error"] = (
+                f"Did not pass {selection_method.upper()} quantile and top-score limit for Boltz"
+            )
         if merged.get("boltz_status") == "completed" and apply_ranking([merged])[0]["final_score"] is None:
             merged["status"] = "filtered"
             merged["error"] = "Boltz affinity or binder probability failed protocol threshold"
@@ -553,6 +775,7 @@ def run_pipeline(
 
     ranked = apply_ranking(results)
     final_csv = write_final_results(ranked, run_paths.output / "final_results.csv")
+    write_selected_candidates(ranked, run_paths.output / "selected_candidates.csv")
 
     logger.info("Run completed output_csv=%s receptor=%s", final_csv, receptor_path)
     return final_csv
@@ -563,6 +786,7 @@ def _run_multitarget(
     run_boltz: bool, boltz_max_molecules: int | None, boltz_vina_quantile: float,
     boltz_conda_env: str | None,
     boltz_python_executable: str | None, boltz_gpu_ids: list[int],
+    boltz_requested_num_gpus: int | None,
     boltz_min_gpu_memory_mb: int, vina_options: dict[str, Any],
     boltz_msa_mode: str, boltz_msa_cache_dir: Path, boltz_msa_path: Path | None,
     boltz_msa_server_url: str,
@@ -579,6 +803,34 @@ def _run_multitarget(
         raise ValueError("Target names must be distinct identifiers")
     paths = ensure_run_paths(runs_root, run_id)
     rows = read_input_csv(input_csv)
+    target_identity = []
+    for target in targets:
+        target_copy = dict(target)
+        for key in ("receptor_pdbqt", "receptor_pdb"):
+            if target_copy.get(key):
+                target_copy[f"{key}_sha256"] = content_sha256(Path(str(target_copy[key])))
+        target_identity.append(target_copy)
+    multi_config = {
+        "mode": "multi_target",
+        "targets": target_identity,
+        "vina": vina_options,
+        "boltz": {
+            "enabled": run_boltz, "max_molecules": boltz_max_molecules,
+            "selection_quantile": boltz_vina_quantile, "gpu_ids": boltz_gpu_ids,
+            "requested_num_gpus": boltz_requested_num_gpus,
+            "min_gpu_memory_mb": boltz_min_gpu_memory_mb,
+            "conda_env": boltz_conda_env, "python_executable": boltz_python_executable,
+        },
+        "msa": {
+            "mode": boltz_msa_mode, "path": str(boltz_msa_path) if boltz_msa_path else None,
+            "path_sha256": content_sha256(boltz_msa_path), "server_url": boltz_msa_server_url,
+        },
+    }
+    validate_run_compatibility(
+        paths.checkpoints,
+        _experiment_identity(input_csv, rows, None, {"targets": target_identity}, multi_config),
+    )
+    save_checkpoint(paths.output, "docking_setup", {"targets": targets})
     prep = load_checkpoint(paths.checkpoints, "ligand_prep")
     prepared = prep.get("rows") if prep else None
     if prepared is None:
@@ -705,7 +957,10 @@ def _run_multitarget(
     results = []
     for row in prepared:
         mol_id = row["molecule_id"]
-        result: dict[str, Any] = {"molecule_id": mol_id, "smiles": row["smiles"], "ligand_prep_status": row.get("ligand_prep_status"), "status": "completed", "error": "", "pass_to_boltz": mol_id in eligible}
+        result: dict[str, Any] = _merge_input_metadata(
+            {"molecule_id": mol_id, "smiles": row["smiles"], "ligand_prep_status": row.get("ligand_prep_status"), "status": "completed", "error": "", "pass_to_boltz": mol_id in eligible},
+            row,
+        )
         for name in names:
             item = docked[name].get(mol_id, {})
             result[f"{name}_docking_status"] = item.get("docking_status", "missing")
@@ -742,4 +997,6 @@ def _run_multitarget(
     for result in ranked:
         if run_boltz and result["pass_to_boltz"] and result["status"] == "completed" and result["final_score"] is None:
             result.update(status="filtered", error="Boltz affinity or binder probability failed for at least one target")
-    return write_final_results(ranked, paths.output / "final_results.csv")
+    final_csv = write_final_results(ranked, paths.output / "final_results.csv")
+    write_selected_candidates(ranked, paths.output / "selected_candidates.csv")
+    return final_csv

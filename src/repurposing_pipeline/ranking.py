@@ -35,6 +35,9 @@ def apply_ranking(results: list[dict[str, Any]], target_names: list[str] | None 
     """Rank passing candidates by Boltz score or the geometric mean across targets."""
     names = target_names or []
     for row in results:
+        # Re-ranking an updated checkpoint/result must not retain an obsolete rank.
+        row["final_rank"] = None
+        row["boltz_rank"] = None
         if names:
             scores = [score_boltz(row, prefix=f"{name}_") for name in names]
             for name, score in zip(names, scores):
@@ -49,6 +52,4 @@ def apply_ranking(results: list[dict[str, Any]], target_names: list[str] | None 
     for rank, row in enumerate(ranked, 1):
         row["final_rank"] = rank
         row["boltz_rank"] = rank if not names else None
-    for row in results:
-        row.setdefault("final_rank", None)
     return sorted(results, key=lambda row: (row["final_rank"] is None, row["final_rank"] or 0, row["molecule_id"]))

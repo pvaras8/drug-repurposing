@@ -5,7 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 import csv
+import hashlib
 import json
+import os
+import tempfile
 from typing import Any
 
 
@@ -133,13 +136,51 @@ def write_final_results(results: list[dict[str, Any]], output_path: Path) -> Pat
         rest = sorted(key for key in header_set if key not in preferred)
         headers = [key for key in preferred if key in header_set] + rest
 
-    with output_path.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=headers)
-        writer.writeheader()
-        for result in results:
-            writer.writerow({key: result.get(key, "") for key in headers})
-
+    _atomic_write_csv(output_path, headers, results)
     return output_path
+
+
+def write_selected_candidates(results: list[dict[str, Any]], output_path: Path) -> Path:
+    """Write candidates selected by the existing final ranking protocol."""
+    selected = [
+        row for row in results
+        if row.get("status") == "completed"
+        and row.get("final_rank") is not None
+        and row.get("final_score") is not None
+    ]
+    selected.sort(key=lambda row: (int(row["final_rank"]), str(row.get("molecule_id", ""))))
+    # Use the complete result schema even for an empty selection so consumers
+    # receive a useful, valid header-only file.
+    schema_rows = selected or results
+    if schema_rows:
+        header_set = set().union(*(row.keys() for row in schema_rows)) - EXCLUDED_OUTPUT_COLUMNS
+        preferred = ["molecule_id", "smiles", "status", "final_score", "final_rank"]
+        headers = [key for key in preferred if key in header_set]
+        headers += sorted(key for key in header_set if key not in preferred)
+    else:
+        headers = ["molecule_id", "smiles", "status", "final_score", "final_rank"]
+    _atomic_write_csv(output_path, headers, selected)
+    return output_path
+
+
+def _atomic_write_csv(
+    output_path: Path, headers: list[str], rows: list[dict[str, Any]],
+) -> None:
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=f".{output_path.name}.", dir=output_path.parent)
+    try:
+        with os.fdopen(fd, "w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=headers)
+            writer.writeheader()
+            for row in rows:
+                writer.writerow({key: row.get(key, "") for key in headers})
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, output_path)
+    except Exception:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+        raise
 
 
 def checkpoint_path(checkpoints_dir: Path, stage: str) -> Path:
@@ -157,8 +198,59 @@ def load_checkpoint(checkpoints_dir: Path, stage: str) -> dict[str, Any]:
 
 
 def save_checkpoint(checkpoints_dir: Path, stage: str, data: dict[str, Any]) -> Path:
-    """Persist stage checkpoint state."""
+    """Persist stage checkpoint state atomically."""
     path = checkpoint_path(checkpoints_dir, stage)
-    with path.open("w", encoding="utf-8") as handle:
-        json.dump(data, handle, indent=2, sort_keys=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, indent=2, sort_keys=True)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    except Exception:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+        raise
     return path
+
+
+def content_sha256(path: Path | None) -> str | None:
+    """Return a content digest without relying on path or modification time."""
+    if path is None or not path.is_file():
+        return None
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def validate_run_compatibility(checkpoints_dir: Path, experiment: dict[str, Any]) -> Path:
+    """Create or validate the immutable scientific identity of a run.
+
+    Existing checkpoints without a manifest are deliberately not guessed to be
+    compatible. They remain untouched and require a new run ID.
+    """
+    manifest_path = checkpoints_dir / "experiment_manifest.json"
+    canonical = json.loads(json.dumps(experiment, sort_keys=True, default=str))
+    if manifest_path.exists():
+        existing = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if existing != canonical:
+            raise RuntimeError(
+                "Run checkpoint compatibility mismatch. Existing results were not reused or "
+                "overwritten; choose a new --run-id."
+            )
+        return manifest_path
+    historical = sorted(
+        path.name for path in checkpoints_dir.glob("*.json")
+        if path.name != manifest_path.name
+    )
+    if historical:
+        raise RuntimeError(
+            "Historical checkpoints have no experiment compatibility manifest "
+            f"({', '.join(historical)}). They were not reused; choose a new --run-id."
+        )
+    save_checkpoint(checkpoints_dir, "experiment_manifest", canonical)
+    return manifest_path

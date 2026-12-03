@@ -184,7 +184,9 @@ def run_boltz_parallel(
                 env.setdefault("OMP_NUM_THREADS", "1")
                 env.setdefault("MKL_NUM_THREADS", "1")
                 with log_path.open("a", encoding="utf-8") as log_file:
-                    log_file.write(f"[BOLTZ] physical_gpu={gpu_id} visible_device=0\n")
+                    log_file.write(
+                        f"[BOLTZ] scheduler_allocated_device={gpu_id} child_logical_device=0\n"
+                    )
                     log_file.write(f"[BOLTZ] free_gpu_memory_mb={available_mb}\n")
                     log_file.write("[BOLTZ] command=" + " ".join(cmd) + "\n")
                     completed = subprocess.run(
@@ -206,6 +208,7 @@ def run_boltz_parallel(
                     **metrics,
                     "boltz_status": "completed",
                     "boltz_gpu_id": gpu_id,
+                    "boltz_child_logical_gpu_id": 0,
                     "boltz_worker": worker_index,
                     "boltz_log": str(log_path),
                     "boltz_output_dir": str(result_dir),
@@ -219,6 +222,7 @@ def run_boltz_parallel(
                     "boltz_status": "failed",
                     "error": detail,
                     "boltz_gpu_id": gpu_id,
+                    "boltz_child_logical_gpu_id": 0,
                     "boltz_worker": worker_index,
                     "boltz_log": str(log_path),
                     "boltz_output_dir": str(result_dir),

@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -32,6 +34,39 @@ def _load_vina_config(path: Path) -> dict[str, object]:
     if not isinstance(loaded, dict):
         raise ValueError(f"Invalid config format in {path}: expected JSON object")
     return loaded
+
+
+def _resolve_gpu_ids(configured_ids: list[int], enabled: bool) -> list[int]:
+    """Map requested logical IDs to the scheduler-authorized numeric devices.
+
+    Requests beyond the visible allocation are clipped, allowing a four-GPU
+    default to run safely on jobs allocated one, two, or three GPUs.
+    """
+    visible = os.environ.get("CUDA_VISIBLE_DEVICES")
+    if visible is None:
+        return configured_ids
+    tokens = [token.strip() for token in visible.split(",") if token.strip()]
+    if not tokens:
+        if enabled:
+            raise RuntimeError("Boltz requested but CUDA_VISIBLE_DEVICES exposes no GPUs")
+        return []
+    resolved: list[int] = []
+    for logical_id in configured_ids:
+        if logical_id < 0 or logical_id >= len(tokens):
+            continue
+        try:
+            resolved.append(int(tokens[logical_id]))
+        except ValueError as exc:
+            raise ValueError(
+                "CUDA_VISIBLE_DEVICES uses non-numeric device identifiers; this Boltz "
+                "launcher currently requires numeric scheduler-visible GPU IDs"
+            ) from exc
+    if enabled and not resolved:
+        raise RuntimeError(
+            "Boltz requested but none of the configured logical GPU IDs are present "
+            "in CUDA_VISIBLE_DEVICES"
+        )
+    return resolved
 
 
 def _parse_args() -> argparse.Namespace:
@@ -127,6 +162,8 @@ def _build_limited_csv(input_csv: Path, output_csv: Path, limit: int) -> Path:
     """Write a subset CSV containing the first N valid rows by SMILES presence."""
     if limit <= 0:
         return input_csv
+    if output_csv.exists():
+        return output_csv
 
     with input_csv.open("r", newline="", encoding="utf-8") as handle:
         reader = csv.DictReader(handle)
@@ -231,15 +268,24 @@ def main() -> None:
     if boltz_max_molecules is not None:
         boltz_max_molecules = int(boltz_max_molecules)
     boltz_vina_quantile = float(vina_cfg.get("boltz_vina_quantile", 0.25))
-    boltz_num_gpus = max(1, int(vina_cfg.get("boltz_num_gpus", 1)))
+    boltz_num_gpus = int(vina_cfg.get("boltz_num_gpus", 4))
+    if not 1 <= boltz_num_gpus <= 4:
+        raise ValueError("boltz_num_gpus must be between 1 and 4")
     configured_gpu_ids = vina_cfg.get("boltz_gpu_ids", list(range(boltz_num_gpus)))
     if not isinstance(configured_gpu_ids, list) or not configured_gpu_ids:
         raise ValueError("boltz_gpu_ids must be a non-empty JSON list")
     if len(configured_gpu_ids) < boltz_num_gpus:
         raise ValueError("boltz_gpu_ids contains fewer devices than boltz_num_gpus")
-    boltz_gpu_ids = [int(gpu_id) for gpu_id in configured_gpu_ids[:boltz_num_gpus]]
+    logical_gpu_ids = [int(gpu_id) for gpu_id in configured_gpu_ids[:boltz_num_gpus]]
+    boltz_gpu_ids = _resolve_gpu_ids(logical_gpu_ids, enabled=args.run_boltz)
     if len(set(boltz_gpu_ids)) != len(boltz_gpu_ids):
         raise ValueError("boltz_gpu_ids must not contain duplicates")
+    visible_devices = os.environ.get("CUDA_VISIBLE_DEVICES", "not set")
+    print(
+        "Boltz GPU configuration: "
+        f"requested={boltz_num_gpus} logical_ids={logical_gpu_ids} "
+        f"CUDA_VISIBLE_DEVICES={visible_devices!r} effective_devices={boltz_gpu_ids}"
+    )
     boltz_min_gpu_memory_mb = max(0, int(vina_cfg.get("boltz_min_gpu_memory_mb", 0)))
     boltz_msa_mode = str(vina_cfg.get("boltz_msa_mode", "empty"))
     if args.boltz_msa_mode is not None:
@@ -280,7 +326,10 @@ def main() -> None:
 
     input_for_run = input_csv
     if args.limit > 0:
-        subset_csv = run_paths.root / f"input_first_{args.limit}.csv"
+        input_digest = hashlib.sha256(input_csv.read_bytes()).hexdigest()[:12]
+        subset_csv = (
+            runs_root / ".limited_inputs" / f"input_first_{args.limit}_{input_digest}.csv"
+        )
         input_for_run = _build_limited_csv(input_csv=input_csv, output_csv=subset_csv, limit=args.limit)
         print(f"Using limited input CSV: {input_for_run}")
 
@@ -303,8 +352,6 @@ def main() -> None:
     setup_json = run_paths.output / "docking_setup.json"
     if targets:
         docking_setup = {"targets": targets}
-    setup_json.write_text(json.dumps(docking_setup, indent=2), encoding="utf-8")
-
     final_csv = run_pipeline(
         input_csv=input_for_run,
         receptor_path=receptor_path,
@@ -332,6 +379,7 @@ def main() -> None:
         boltz_python_executable=(boltz_python_executable or None),
         affinity_cfg=affinity_cfg,
         boltz_gpu_ids=boltz_gpu_ids,
+        boltz_requested_num_gpus=boltz_num_gpus,
         boltz_min_gpu_memory_mb=boltz_min_gpu_memory_mb,
         targets=targets,
         boltz_msa_mode=boltz_msa_mode,

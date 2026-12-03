@@ -25,7 +25,7 @@
     "selection": "min",
     "obabel_bin": "obabel",
     "obabel_conda_env": "pockliggpt_affinity_svr",
-    "fallback_to_vina": true,
+    "fallback_to_vina": false,
     "protein_pdb": ""
   },
   "boltz_vina_quantile": 0.25,
