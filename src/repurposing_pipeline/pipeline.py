@@ -7,6 +7,7 @@ import csv
 import hashlib
 import importlib.metadata
 import logging
+import math
 import platform
 from statistics import median
 import subprocess
@@ -93,7 +94,6 @@ def _selection_scores(
     svr_scores: dict[str, float] | None,
     *,
     use_svr: bool,
-    fallback_to_vina: bool = False,
 ) -> tuple[list[tuple[str, float]], str, list[str]]:
     """Set one homogeneous candidate-selection score pool.
 
@@ -107,37 +107,94 @@ def _selection_scores(
     missing: list[str] = []
     method = "vina"
     if use_svr:
-        scores = svr_scores or {}
+        scores: dict[str, float] = {}
+        for molecule_id, raw_score in (svr_scores or {}).items():
+            if molecule_id not in completed:
+                continue
+            try:
+                score = float(raw_score)
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(score):
+                scores[molecule_id] = score
         for molecule_id, score in scores.items():
-            if molecule_id in completed:
-                completed[molecule_id]["svr_score"] = float(score)
+            completed[molecule_id]["svr_score"] = score
         missing = sorted(set(completed) - set(scores))
-        if missing and not fallback_to_vina:
-            for molecule_id, item in completed.items():
-                item["svr_affinity_status"] = "failed" if molecule_id in missing else "completed"
-                if molecule_id in missing:
-                    item["svr_error"] = "SVR prediction missing"
+        for molecule_id, item in completed.items():
+            if molecule_id in missing:
+                item.pop("svr_score", None)
+                item.pop("selection_score", None)
+                item.pop("selection_score_method", None)
+                item["svr_affinity_status"] = "failed"
+                item["svr_error"] = "SVR prediction missing or invalid"
+            else:
+                item["svr_affinity_status"] = "completed"
+                item["svr_error"] = ""
+        if not scores:
             raise RuntimeError(
-                "SVR candidate-selection pool is incomplete; no mixed-score selection was "
-                f"performed. Missing predictions for: {', '.join(missing)}"
+                "SVR produced no valid finite predictions for any eligible molecule; "
+                "inspect svr_predictor.stdout.log, svr_predictor.stderr.log, and "
+                "svr_diagnostics.csv"
             )
-        if not missing:
-            method = "svr"
-        # An explicit fallback always switches the entire pool to Vina.
+        method = "svr"
     selected_scores: list[tuple[str, float]] = []
     for molecule_id, item in completed.items():
         if method == "svr":
-            score = float((svr_scores or {})[molecule_id])
-            item["svr_score"] = score
-            item["svr_affinity_status"] = "completed"
+            if molecule_id in missing:
+                continue
+            score = float(scores[molecule_id])
         else:
             score = float(item["vina_score"])
-            if use_svr:
-                item["svr_affinity_status"] = "fallback_to_vina"
         item["selection_score"] = score
         item["selection_score_method"] = method
         selected_scores.append((molecule_id, score))
     return selected_scores, method, missing
+
+
+def _write_svr_diagnostics(
+    vina_by_id: dict[str, dict[str, Any]], output_path: Path,
+    *, failure: Exception | None = None,
+) -> tuple[int, int, list[str], float]:
+    """Write molecule-level SVR coverage without altering docking results."""
+    eligible = {
+        molecule_id: item for molecule_id, item in vina_by_id.items()
+        if item.get("docking_status") == "completed" and item.get("vina_score") is not None
+    }
+    successful = [
+        molecule_id for molecule_id, item in eligible.items()
+        if item.get("svr_affinity_status") == "completed"
+        and item.get("svr_score") is not None
+        and math.isfinite(float(item["svr_score"]))
+    ]
+    excluded = sorted(set(eligible) - set(successful))
+    coverage = (100.0 * len(successful) / len(eligible)) if eligible else 0.0
+    systematic_error = f"Systematic SVR predictor failure: {failure}" if failure else ""
+    rows = []
+    for molecule_id, item in eligible.items():
+        success = molecule_id in successful
+        rows.append({
+            "molecule_id": molecule_id,
+            "svr_affinity_status": "completed" if success else "failed",
+            "svr_error": "" if success else (
+                item.get("svr_error") or systematic_error or "SVR prediction missing or invalid"
+            ),
+            "vina_score": item.get("vina_score", ""),
+            "svr_score": item.get("svr_score", ""),
+            "svr_eligible_count": len(eligible),
+            "svr_success_count": len(successful),
+            "svr_failure_count": len(excluded),
+            "svr_coverage_percent": f"{coverage:.2f}",
+        })
+    fieldnames = [
+        "molecule_id", "svr_affinity_status", "svr_error", "vina_score", "svr_score",
+        "svr_eligible_count", "svr_success_count", "svr_failure_count",
+        "svr_coverage_percent",
+    ]
+    with output_path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(rows)
+    return len(eligible), len(successful), excluded, coverage
 
 
 def _merge_input_metadata(
@@ -491,35 +548,33 @@ def run_pipeline(
             len(svr_scores), svr_elapsed, svr_rate,
         )
 
-    fallback_to_vina = bool((affinity_cfg or {}).get("fallback_to_vina", False))
     try:
+        if svr_failure is not None:
+            for item in vina_by_id.values():
+                if item.get("docking_status") == "completed" and item.get("vina_score") is not None:
+                    item["svr_affinity_status"] = "failed"
+                    item["svr_error"] = f"Systematic SVR predictor failure: {svr_failure}"
+            raise RuntimeError(f"SVR predictor process failed systematically: {svr_failure}") from svr_failure
         completed_scores_with_id, selection_method, missing_svr = _selection_scores(
             vina_by_id, svr_scores, use_svr=affinity_enabled,
-            fallback_to_vina=fallback_to_vina,
         )
-        if svr_failure is not None and not fallback_to_vina:
-            raise RuntimeError(f"SVR affinity prediction failed: {svr_failure}") from svr_failure
     except Exception:
         save_checkpoint(run_paths.checkpoints, "vina", {"by_molecule": vina_by_id})
-        diagnostic_path = run_paths.output / "svr_diagnostics.csv"
-        diagnostic_rows = [
-            {
-                "molecule_id": molecule_id,
-                "svr_affinity_status": item.get("svr_affinity_status", "failed"),
-                "svr_error": item.get("svr_error", str(svr_failure or "SVR prediction missing")),
-                "vina_score": item.get("vina_score", ""),
-                "svr_score": item.get("svr_score", ""),
-            }
-            for molecule_id, item in vina_by_id.items()
-            if item.get("docking_status") == "completed"
-        ]
-        with diagnostic_path.open("w", newline="", encoding="utf-8") as handle:
-            writer = csv.DictWriter(handle, fieldnames=[
-                "molecule_id", "svr_affinity_status", "svr_error", "vina_score", "svr_score",
-            ])
-            writer.writeheader()
-            writer.writerows(diagnostic_rows)
+        if affinity_enabled:
+            _write_svr_diagnostics(
+                vina_by_id, run_paths.output / "svr_diagnostics.csv", failure=svr_failure,
+            )
         raise
+    if affinity_enabled:
+        eligible_count, success_count, missing_svr, svr_coverage = _write_svr_diagnostics(
+            vina_by_id, run_paths.output / "svr_diagnostics.csv",
+        )
+        logger.info(
+            "SVR coverage eligible=%s successful=%s failed=%s coverage=%.2f%%",
+            eligible_count, success_count, len(missing_svr), svr_coverage,
+        )
+        if missing_svr:
+            logger.warning("SVR-excluded molecule IDs: %s", ", ".join(missing_svr))
     completed_scores = [score for _, score in completed_scores_with_id]
     docking_median: float | None = median(completed_scores) if completed_scores else None
     quartile_threshold: float | None = None
@@ -550,6 +605,7 @@ def run_pipeline(
             dbid = row.get("drugbank_id") or row.get("external_id") or ""
             label = f"{mol_id} ({dbid})" if dbid else mol_id
             print(f"  - {label}: selection_score={score:.4f} ({selection_method})")
+    logger.info("Molecules entering Boltz-2: %s", len(boltz_selected_ids or set()))
 
     boltz_template_path: Path | None = None
     if run_boltz and boltz_selected_ids is not None and boltz_selected_ids:
@@ -728,7 +784,12 @@ def run_pipeline(
         if boltz_selected_ids is not None:
             pass_to_boltz = molecule_id in boltz_selected_ids
 
-        if not pass_to_boltz:
+        if molecule_id in missing_svr:
+            boltz_result = {
+                "boltz_status": "excluded_by_svr_failure",
+                "error": "Excluded from Boltz-2 because SVR prediction is missing or invalid",
+            }
+        elif not pass_to_boltz:
             boltz_result = {
                 "boltz_status": "filtered_out_by_vina",
                 "error": f"Filtered out by {selection_method.upper()} quantile and top-score limit",
@@ -763,6 +824,9 @@ def run_pipeline(
             merged["error"] = (
                 f"Did not pass {selection_method.upper()} quantile and top-score limit for Boltz"
             )
+        if merged.get("boltz_status") == "excluded_by_svr_failure":
+            merged["status"] = "filtered"
+            merged["error"] = "Excluded from Boltz-2 because SVR prediction is missing or invalid"
         if merged.get("boltz_status") == "completed" and apply_ranking([merged])[0]["final_score"] is None:
             merged["status"] = "filtered"
             merged["error"] = "Boltz affinity or binder probability failed protocol threshold"

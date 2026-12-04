@@ -11,6 +11,7 @@ files are generated from the Vina input PDBQT using obabel.
 from __future__ import annotations
 
 import csv
+import math
 import os
 import shlex
 import subprocess
@@ -153,8 +154,8 @@ def run_svr_affinity(
     """Run SVR affinity prediction on completed Vina poses.
 
     Returns ``{molecule_id: predicted_score}`` for molecules that received a
-    prediction.  Molecules that fail mol2 conversion or have no prediction are
-    silently excluded (the caller decides whether to fall back to Vina scores).
+    prediction. Molecules that fail MOL2 conversion or have no finite prediction
+    are excluded so the caller can report them as molecule-specific failures.
     Returns an empty dict when ``affinity["enabled"]`` is ``False``.
     """
     if not affinity.get("enabled", False):
@@ -252,16 +253,18 @@ def run_svr_affinity(
         text=True,
         env=subprocess_env,
     )
+    (output_dir / "svr_predictor.stdout.log").write_text(
+        completed.stdout or "", encoding="utf-8"
+    )
+    (output_dir / "svr_predictor.stderr.log").write_text(
+        completed.stderr or "", encoding="utf-8"
+    )
     if completed.returncode != 0:
-        if affinity.get("fallback_to_vina", True):
-            return {}
         raise RuntimeError(
             f"SVR affinity prediction failed:\nSTDOUT:\n{completed.stdout}\nSTDERR:\n{completed.stderr}"
         )
 
     if not os.path.exists(prediction_path):
-        if affinity.get("fallback_to_vina", True):
-            return {}
         raise FileNotFoundError(
             f"predict_affinity.py did not produce expected CSV: {prediction_path}"
         )
@@ -283,6 +286,8 @@ def run_svr_affinity(
         try:
             score = float(row[score_col])
         except (ValueError, KeyError):
+            continue
+        if not math.isfinite(score):
             continue
         groups[str(row["ligand_id"])].append((score, idx))
 

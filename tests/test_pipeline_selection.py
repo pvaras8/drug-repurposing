@@ -1,6 +1,14 @@
+import csv
+import math
+from pathlib import Path
+
 import pytest
 
-from repurposing_pipeline.pipeline import _select_boltz_candidates, _selection_scores
+from repurposing_pipeline.pipeline import (
+    _select_boltz_candidates,
+    _selection_scores,
+    _write_svr_diagnostics,
+)
 
 
 def test_select_boltz_candidates_caps_negative_scores_to_best_70() -> None:
@@ -60,21 +68,62 @@ def test_vina_only_selection_uses_raw_vina() -> None:
     assert scores == [("a", -8.0), ("b", -7.0)]
 
 
-def test_partial_or_complete_svr_failure_never_mixes_scores() -> None:
-    for predictions in ({"a": -6.0}, {}):
-        with pytest.raises(RuntimeError, match="incomplete"):
-            _selection_scores(_docked(), predictions, use_svr=True)
-
-
-def test_explicit_svr_fallback_applies_to_entire_pool() -> None:
+def test_partial_svr_failure_uses_only_valid_svr_predictions() -> None:
     docked = _docked()
     scores, method, missing = _selection_scores(
-        docked, {"a": -6.0}, use_svr=True, fallback_to_vina=True,
+        docked, {"a": -6.0}, use_svr=True,
     )
-    assert method == "vina"
+    assert method == "svr"
     assert missing == ["b"]
-    assert scores == [("a", -8.0), ("b", -7.0)]
-    assert {row["selection_score_method"] for row in docked.values()} == {"vina"}
+    assert scores == [("a", -6.0)]
+    assert docked["a"]["svr_error"] == ""
+    assert docked["b"]["vina_score"] == -7.0
+    assert "selection_score" not in docked["b"]
+    assert "selection_score_method" not in docked["b"]
+
+
+def test_complete_svr_failure_stops_execution() -> None:
+    with pytest.raises(RuntimeError, match="no valid finite predictions"):
+        _selection_scores(_docked(), {}, use_svr=True)
+
+
+def test_invalid_svr_scores_are_excluded_without_vina_substitution() -> None:
+    docked = _docked()
+    scores, method, missing = _selection_scores(
+        docked, {"a": -6.0, "b": math.nan}, use_svr=True,
+    )
+    assert scores == [("a", -6.0)]
+    assert method == "svr"
+    assert missing == ["b"]
+    assert docked["b"]["vina_score"] == -7.0
+    assert "selection_score" not in docked["b"]
+
+
+def test_quantile_is_calculated_over_valid_svr_population_only() -> None:
+    docked = {
+        name: {"docking_status": "completed", "vina_score": -20.0 - index}
+        for index, name in enumerate(("a", "b", "c", "d", "failed"))
+    }
+    scores, _, missing = _selection_scores(
+        docked, {"a": -1.0, "b": -2.0, "c": -3.0, "d": -4.0}, use_svr=True,
+    )
+    selected, threshold = _select_boltz_candidates(scores, None, 0.25)
+    assert missing == ["failed"]
+    assert selected == {"d"}
+    assert threshold == -3.25
+    assert "failed" not in selected
+
+
+def test_svr_diagnostics_clear_success_errors_and_report_coverage(tmp_path: Path) -> None:
+    docked = _docked()
+    _selection_scores(docked, {"a": -6.0}, use_svr=True)
+    path = tmp_path / "svr_diagnostics.csv"
+    eligible, successful, excluded, coverage = _write_svr_diagnostics(docked, path)
+    rows = {row["molecule_id"]: row for row in csv.DictReader(path.open())}
+    assert (eligible, successful, excluded, coverage) == (2, 1, ["b"], 50.0)
+    assert rows["a"]["svr_error"] == ""
+    assert rows["b"]["svr_error"] == "SVR prediction missing or invalid"
+    assert rows["b"]["vina_score"] == "-7.0"
 
 
 def test_successful_svr_candidate_set_matches_legacy_overwrite_behavior() -> None:
