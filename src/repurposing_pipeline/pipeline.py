@@ -397,7 +397,7 @@ def run_pipeline(
     vina_seed: int = 12345,
     vina_save_every: int = 25,
     run_boltz: bool = False,
-    boltz_max_molecules: int | None = 70,
+    boltz_max_molecules: int | None = None,
     boltz_vina_quantile: float = 0.25,
     targets: list[dict[str, Any]] | None = None,
     boltz_conda_env: str | None = None,

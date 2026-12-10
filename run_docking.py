@@ -69,6 +69,24 @@ def _resolve_gpu_ids(configured_ids: list[int], enabled: bool) -> list[int]:
     return resolved
 
 
+def _resolve_boltz_max_molecules(
+    vina_cfg: dict[str, object], cli_limit: int | None,
+) -> int | None:
+    """Resolve an optional explicit Boltz cap; omitted and null are unlimited."""
+    value = cli_limit if cli_limit is not None else vina_cfg.get("boltz_max_molecules", None)
+    if value is None:
+        return None
+    if isinstance(value, bool) or (isinstance(value, float) and not value.is_integer()):
+        raise ValueError("--boltz-max-molecules must be a positive integer")
+    try:
+        limit = int(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("--boltz-max-molecules must be a positive integer") from exc
+    if limit <= 0:
+        raise ValueError("--boltz-max-molecules must be a positive integer")
+    return limit
+
+
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run Vina docking pipeline")
     parser.add_argument(
@@ -264,9 +282,9 @@ def main() -> None:
     vina_save_every = int(vina_cfg.get("save_every", 25))
     boltz_conda_env = str(vina_cfg.get("boltz_conda_env", "")).strip()
     boltz_python_executable = str(vina_cfg.get("boltz_python_executable", "")).strip()
-    boltz_max_molecules = vina_cfg.get("boltz_max_molecules", 70)
-    if boltz_max_molecules is not None:
-        boltz_max_molecules = int(boltz_max_molecules)
+    boltz_max_molecules = _resolve_boltz_max_molecules(
+        vina_cfg, args.boltz_max_molecules,
+    )
     boltz_vina_quantile = float(vina_cfg.get("boltz_vina_quantile", 0.25))
     boltz_num_gpus = int(vina_cfg.get("boltz_num_gpus", 4))
     if not 1 <= boltz_num_gpus <= 4:
@@ -309,12 +327,8 @@ def main() -> None:
     validate_affinity_cfg(affinity_cfg)
 
     # CLI arguments override config when provided.
-    if args.boltz_max_molecules is not None:
-        boltz_max_molecules = args.boltz_max_molecules
     if args.boltz_vina_quantile is not None:
         boltz_vina_quantile = args.boltz_vina_quantile
-    if boltz_max_molecules is not None and boltz_max_molecules <= 0:
-        raise ValueError("--boltz-max-molecules must be greater than zero")
     if not 0.0 < boltz_vina_quantile <= 1.0:
         raise ValueError("--boltz-vina-quantile must be greater than zero and at most one")
     if args.boltz_conda_env.strip():

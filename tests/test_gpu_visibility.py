@@ -2,13 +2,29 @@ import pytest
 import json
 from pathlib import Path
 
-from run_docking import _resolve_gpu_ids
+from run_docking import _resolve_boltz_max_molecules, _resolve_gpu_ids
 
 
 def test_bundled_configuration_requests_four_gpus() -> None:
     config = json.loads((Path(__file__).parents[1] / "config" / "vina.json").read_text())
     assert config["boltz_num_gpus"] == 4
     assert config["boltz_gpu_ids"] == [0, 1, 2, 3]
+    assert config["boltz_max_molecules"] is None
+
+
+@pytest.mark.parametrize(
+    ("config", "cli_limit", "expected"),
+    [({}, None, None), ({"boltz_max_molecules": None}, None, None),
+     ({"boltz_max_molecules": 125}, None, 125), ({}, 80, 80)],
+)
+def test_optional_boltz_limit_resolution(config, cli_limit, expected) -> None:
+    assert _resolve_boltz_max_molecules(config, cli_limit) == expected
+
+
+@pytest.mark.parametrize("value", [0, -1, 1.5, True, "invalid"])
+def test_invalid_boltz_limits_are_rejected(value) -> None:
+    with pytest.raises(ValueError, match="positive integer"):
+        _resolve_boltz_max_molecules({"boltz_max_molecules": value}, None)
 
 
 def test_scheduler_visibility_maps_logical_to_allocated_devices(monkeypatch) -> None:

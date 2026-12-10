@@ -1,4 +1,5 @@
 import csv
+import inspect
 import math
 from pathlib import Path
 
@@ -8,6 +9,7 @@ from repurposing_pipeline.pipeline import (
     _select_boltz_candidates,
     _selection_scores,
     _write_svr_diagnostics,
+    run_pipeline,
 )
 
 
@@ -18,6 +20,18 @@ def test_select_boltz_candidates_caps_negative_scores_to_best_70() -> None:
 
     assert len(selected) == 70
     assert selected == {f"mol_{index:03d}" for index in range(331, 401)}
+    assert threshold == -300.25
+
+
+def test_default_boltz_selection_has_no_molecule_limit() -> None:
+    default = inspect.signature(run_pipeline).parameters["boltz_max_molecules"].default
+    assert default is None
+    scores = [(f"mol_{index:04d}", float(-index)) for index in range(1, 401)]
+
+    selected, threshold = _select_boltz_candidates(scores, max_molecules=default)
+
+    assert len(selected) == 100
+    assert len(selected) > 70
     assert threshold == -300.25
 
 

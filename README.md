@@ -141,7 +141,7 @@ For two targets, create a JSON file like this and pass it with `--targets-json t
 ]
 ```
 
-For one target, use the existing `--receptor-ready-pdbqt`, `--receptor-pdb`, `--pocket-center`, and `--pocket-size` options. The pipeline sends at most 70 molecules to Boltz by default. For two targets it first intersects the two favorable quartiles, then selects up to 70 from that intersection using the sum of their docking ranks across both targets. `--boltz-max-molecules` changes this limit.
+For one target, use the existing `--receptor-ready-pdbqt`, `--receptor-pdb`, `--pocket-center`, and `--pocket-size` options. By default, every molecule selected by the configured affinity quantile is sent to Boltz; there is no additional molecule-count cap. For two targets, every molecule in the favorable-quartile intersection is likewise retained and ordered by the sum of its docking ranks. `--boltz-max-molecules` remains available when a researcher explicitly wants a positive limit for a test or experiment. In JSON configuration, an omitted `boltz_max_molecules` or an explicit `null` both mean unlimited.
 
 ### Persistent Boltz MSA cache
 
