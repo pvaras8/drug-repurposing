@@ -37,3 +37,15 @@ nohup python run_docking.py --input-csv input_csvs/4AH6_chemist-5.csv --receptor
 nohup python run_docking.py --input-csv input_csvs/6PCF_chemist-4.csv --receptor-ready-pdbqt pdbs/6PCF_receptor_prepared.pdbqt --pocket-center=-10.419405803586793,21.4501719992427,7.01663 --pocket-size=20,20,20 --run-id=6PCF_batch_6_pocket_1_20260520 --run-boltz --boltz-conda-env boltz2 --no-prompt &
 
 nohup python run_docking.py --input-csv input_csvs/8ppr_chemist-7.csv --receptor-ready-pdbqt pdbs/8PPR_receptor_prepared.pdbqt --pocket-center=234.03756720126717,234.43698088473084,323.2507926640927 --pocket-size=20,20,20 --run-id=8PPF_batch_6_pocket_1_20260520 --run-boltz --boltz-conda-env boltz2 --no-prompt &
+
+nohup python run_docking.py \
+  --input-csv input_csvs/8ppr_chemist-7.csv \
+  --receptor-ready-pdbqt pdbs/8PPR_receptor_prepared.pdbqt \
+  --pocket-center=234.03756720126717,234.43698088473084,323.2507926640927 \
+  --pocket-size=20,20,20 \
+  --run-id=8PPR_batch_7_pocket_1_20260520_msa \
+  --run-boltz \
+  --boltz-conda-env boltz2 \
+  --boltz-msa-mode auto \
+  --boltz-msa-cache-dir /LUSTRE/users/pvaras/boltz_msa_cache \
+  --no-prompt &

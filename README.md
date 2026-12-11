@@ -149,6 +149,51 @@ The pipeline defaults to `--boltz-msa-mode empty`, preserving previous experimen
 
 MSA-enabled and empty-MSA checkpoints, logs, and Boltz outputs are namespaced independently. A failed or mismatched MSA stops Boltz instead of falling back to single-sequence mode. Cleaning a run directory does not remove a cache located outside it.
 
+### Direct Boltz-only evaluation
+
+`run_boltz_only.py` evaluates every non-empty `SMILES`/`smiles` row directly
+with the existing parallel Boltz-2 integration. It does not invoke MolecularFilters,
+ligand preparation, Vina, SVR, or affinity quantiles. The usual single-target
+protocol (`affinity < 0`, binder probability at least `0.45`) is used only to
+populate `passes_usual_protocol`, `final_score`, and `final_rank`; failed and
+non-passing molecules remain in
+`runs/<run-id>/output/boltz_only_results.csv`.
+
+The command preserves molecule IDs and generates row IDs when they are absent.
+Each run records an immutable input/template/configuration manifest. Repeating
+the identical command resumes it: completed results are retained, failed or
+missing results are retried, and the final CSV is replaced atomically. If a
+scientific input changes, execution stops and requires a new run ID. The source
+template is never modified.
+
+For target verification, provide the prepared receptor and expected pocket
+center. The launcher checks that the template sequence matches the receptor and
+that its pocket contacts equal those regenerated using the stated center and
+`--pocket-radius` (default `8.0`, matching the pipeline template builder). It
+also verifies the ligand, pocket binder, and affinity property. The template's
+MSA value is replaced only in the wrapper's in-memory copy.
+
+Independent 5AAN evaluation:
+
+```bash
+cd /LUSTRE/users/pvaras/drug-repurposing
+conda run -n boltz2 python run_boltz_only.py \
+  --input-csv '/LUSTRE/users/pvaras/DrugDiscoveryPipeline/input_csvs/molecule_triage_results7 (NCS1-Leu89-row_00002).csv' \
+  --template /LUSTRE/users/pvaras/DrugDiscoveryPipeline/runs/5aan_evaluate_commercial_001/02_original_evaluation/affinity_single.yaml \
+  --receptor-pdbqt /LUSTRE/users/pvaras/PockLigGPT_official/pdbqts/5AAN_receptor_prepared.pdbqt \
+  --pocket-center=-6.574,-11.344,19.492 \
+  --msa-mode auto \
+  --msa-cache-dir /LUSTRE/users/pvaras/boltz_msa_cache \
+  --boltz-conda-env boltz2 \
+  --runs-root /LUSTRE/users/pvaras/DrugDiscoveryPipeline/runs \
+  --run-id 5aan_boltz_only_001
+```
+
+The launcher uses up to four scheduler-visible GPUs by default. Use
+`--num-gpus N` to request fewer, or `--gpu-ids 0,1` for an explicit subset.
+Add `--validate-only` to perform the input/template/receptor/pocket checks and
+exit before GPU discovery, run-directory creation, MSA preparation, or Boltz.
+
 Small Mirmidon test (replace receptor and CSV paths as needed):
 
 ```bash
