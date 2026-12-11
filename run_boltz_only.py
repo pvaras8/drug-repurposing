@@ -11,8 +11,16 @@ import math
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parent
+SRC_DIR = REPO_ROOT / "src"
+if str(SRC_DIR) not in sys.path:
+    # Keep the package tree ahead of the repository-level boltz.py compatibility
+    # script, which otherwise shadows src/boltz when launched from the repo root.
+    sys.path.insert(0, str(SRC_DIR))
 
 import yaml
 
@@ -318,7 +326,7 @@ def run(args: argparse.Namespace) -> Path:
     ]
     if pending:
         fresh = run_boltz_parallel(
-            repo_root=Path(__file__).resolve().parent,
+            repo_root=REPO_ROOT,
             molecules=pending,
             logs_dir=logs_dir,
             boltz_results_dir=results_dir,

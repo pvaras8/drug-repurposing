@@ -17,7 +17,11 @@ from typing import Any
 
 import yaml
 
-from repurposing_pipeline.boltz_msa import prepare_msa, protein_sequences
+from repurposing_pipeline.boltz_msa import (
+    prepare_msa,
+    protein_sequences,
+    subprocess_msa_fetcher,
+)
 from repurposing_pipeline.io import (
     ensure_run_paths,
     content_sha256,
@@ -974,6 +978,11 @@ def _run_multitarget(
         # Resolve every target MSA serially before the first GPU worker starts.
         # Identical target sequences collapse to one content-addressed request.
         seen_sequences: set[str] = set()
+        msa_fetcher = subprocess_msa_fetcher(
+            Path(__file__).resolve().parents[2],
+            boltz_conda_env,
+            boltz_python_executable,
+        ) if boltz_msa_mode == "auto" else None
         if boltz_msa_mode != "empty":
             for name in names:
                 template_payload = yaml.safe_load(templates[name].read_text(encoding="utf-8"))
@@ -984,6 +993,7 @@ def _run_multitarget(
                     prepared_msa = prepare_msa(
                         sequence, boltz_msa_cache_dir, boltz_msa_mode,
                         local_path=boltz_msa_path, server_url=boltz_msa_server_url,
+                        fetcher=msa_fetcher,
                     )
                     assert prepared_msa is not None
                     print(

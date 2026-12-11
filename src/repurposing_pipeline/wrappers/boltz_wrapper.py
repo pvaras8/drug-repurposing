@@ -14,7 +14,12 @@ from typing import Any
 
 import yaml
 
-from repurposing_pipeline.boltz_msa import apply_msas, prepare_msa, protein_sequences
+from repurposing_pipeline.boltz_msa import (
+    apply_msas,
+    prepare_msa,
+    protein_sequences,
+    subprocess_msa_fetcher,
+)
 from repurposing_pipeline.parsers.boltz_parser import parse_boltz_metrics, parse_boltz_metrics_from_csv
 
 
@@ -70,6 +75,9 @@ def run_boltz_parallel(
     template_hash = hashlib.sha256(template_path.read_bytes()).hexdigest()[:16]
     msa_started = time.perf_counter()
     prepared_msas = []
+    msa_fetcher = subprocess_msa_fetcher(
+        repo_root, boltz_conda_env, boltz_python_executable,
+    ) if msa_mode == "auto" else None
     if msa_mode == "empty":
         apply_msas(template, None)
         msa_namespace = "empty"
@@ -84,6 +92,7 @@ def run_boltz_parallel(
                 mode=msa_mode,
                 local_path=msa_local_path,
                 server_url=msa_server_url,
+                fetcher=msa_fetcher,
             )
             assert prepared is not None
             prepared_msas.append(prepared)

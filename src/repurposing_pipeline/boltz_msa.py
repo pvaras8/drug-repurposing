@@ -8,6 +8,9 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
+import subprocess
+import sys
 import time
 from typing import Callable
 
@@ -73,6 +76,11 @@ def validate_msa(path: Path, sequence: str, metadata_path: Path | None = None) -
 
 
 def _default_fetcher(sequence: str, prefix: Path, server_url: str) -> str:
+    # This fallback is primarily useful to library callers. Entry points use
+    # subprocess_msa_fetcher() so downloads run with the configured Boltz env.
+    src_dir = Path(__file__).resolve().parents[1]
+    if str(src_dir) not in sys.path:
+        sys.path.insert(0, str(src_dir))
     from boltz.data.msa.mmseqs2 import run_mmseqs2
 
     return run_mmseqs2(
@@ -83,6 +91,72 @@ def _default_fetcher(sequence: str, prefix: Path, server_url: str) -> str:
         use_pairing=False,
         host_url=server_url,
     )[0]
+
+
+def subprocess_msa_fetcher(
+    repo_root: Path,
+    boltz_conda_env: str | None,
+    boltz_python_executable: str | None,
+) -> Callable[[str, Path, str], str]:
+    """Build an MSA fetcher isolated from the repository-level ``boltz.py``.
+
+    The helper imports the local ``src/boltz`` package while using the same
+    Python/Conda environment selected for Boltz inference.
+    """
+    repo_root = repo_root.resolve()
+    src_dir = repo_root / "src"
+    if not (src_dir / "boltz" / "__init__.py").is_file():
+        raise FileNotFoundError(f"Local Boltz package not found: {src_dir / 'boltz'}")
+    if boltz_python_executable:
+        python_command = [boltz_python_executable]
+    elif boltz_conda_env:
+        conda_bin = shutil.which("conda")
+        if conda_bin is None:
+            raise FileNotFoundError("conda executable not found for Boltz MSA preparation")
+        python_command = [conda_bin, "run", "-n", boltz_conda_env, "python"]
+    else:
+        python_command = [sys.executable]
+
+    script = (
+        "from pathlib import Path; import sys; "
+        "from boltz.data.msa.mmseqs2 import run_mmseqs2; "
+        "result=run_mmseqs2(sys.argv[1], prefix=sys.argv[2], use_env=True, "
+        "use_filter=True, use_pairing=False, host_url=sys.argv[3])[0]; "
+        "Path(sys.argv[4]).write_text(result, encoding='utf-8')"
+    )
+
+    def fetch(sequence: str, prefix: Path, server_url: str) -> str:
+        prefix.parent.mkdir(parents=True, exist_ok=True)
+        output_path = prefix.parent / f"{prefix.name}.{os.getpid()}.result.a3m"
+        environment = os.environ.copy()
+        existing_pythonpath = environment.get("PYTHONPATH")
+        environment["PYTHONPATH"] = os.pathsep.join(
+            [str(src_dir)] + ([existing_pythonpath] if existing_pythonpath else [])
+        )
+        command = python_command + [
+            "-c", script, sequence, str(prefix), server_url, str(output_path),
+        ]
+        try:
+            completed = subprocess.run(
+                command,
+                cwd=str(prefix.parent),
+                env=environment,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if completed.returncode != 0:
+                detail = completed.stderr.strip() or completed.stdout.strip()
+                raise RuntimeError(
+                    f"Boltz MSA preparation failed with exit code {completed.returncode}: {detail}"
+                )
+            if not output_path.is_file():
+                raise RuntimeError("Boltz MSA preparation returned no A3M output")
+            return output_path.read_text(encoding="utf-8")
+        finally:
+            output_path.unlink(missing_ok=True)
+
+    return fetch
 
 
 def prepare_msa(
@@ -136,7 +210,9 @@ def prepare_msa(
         if msa_path.exists() and metadata_path.exists():
             validate_msa(msa_path, sequence, metadata_path)
             return PreparedMSA(msa_path.resolve(), key, "reused", time.perf_counter() - started)
-        a3m = (fetcher or _default_fetcher)(sequence, cache_dir / f".{key}.download", server_url)
+        a3m = (fetcher or _default_fetcher)(
+            sequence, cache_dir / f".{key}.{os.getpid()}.download", server_url,
+        )
         temporary = cache_dir / f".{key}.{os.getpid()}.a3m.tmp"
         temporary.write_text(a3m, encoding="utf-8")
         validate_msa(temporary, sequence)
