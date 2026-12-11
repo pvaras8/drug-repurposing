@@ -203,6 +203,22 @@ The launcher uses up to four scheduler-visible GPUs by default. Use
 Add `--validate-only` to perform the input/template/receptor/pocket checks and
 exit before GPU discovery, run-directory creation, MSA preparation, or Boltz.
 
+After a corrected-template DYRK1A run completes, compare it with the historical
+predictions without dropping failed or non-passing molecules:
+
+```bash
+python scripts/compare_boltz_corrected.py \
+  --old-csv /path/to/dyrk1a_final_ranked_protocol.csv \
+  --new-csv runs/dyrk1a_boltz_only_corrected_001/output/boltz_only_results.csv \
+  --output-csv runs/dyrk1a_boltz_only_corrected_001/output/dyrk1a_boltz_comparison.csv \
+  --summary-json runs/dyrk1a_boltz_only_corrected_001/output/dyrk1a_boltz_comparison_summary.json
+```
+
+The JSON reports Pearson, Spearman, MAE, and RMSE independently for affinity
+and binder probability, plus completed and protocol-passing counts. The CSV
+keeps the original fields and adds corrected values, errors, deltas, and rank
+changes.
+
 Small Mirmidon test (replace receptor and CSV paths as needed):
 
 ```bash

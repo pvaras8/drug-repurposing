@@ -1,0 +1,48 @@
+version: 1
+sequences:
+- protein:
+    id: A
+    sequence: VYNDGYDDDNYDYIVKNGEKWMDRYEIDSLIGKGSFGQVVKAYDRVEQEWVAIKIIKNKKAFLNQAQIEVRLLELMNKHDTEMKYYIVHLKRHFMFRNHLCLVFEMLSYNLYDLLRNTNFRGVSLNLTRKFAQQMCTALLFLATPELSIIHCDLKPENILLCNPKRSAIKIVDFGSSCQLGQRIYQYIQSRFYRSPEVLLGMPYDLAIDMWSLGCILVEMHTGEPLFSGANEVDQMNKIVEVLGIPPAHILDQAPKARKFFEKLPDGTWNLKTYKPPGTRKLHNILGVETGGPGGRRAGESGHTVADYLKFKDLILRMLDYDPKTRIQPYYALQHSFFK
+    msa: empty
+- ligand:
+    id: L
+    smiles: C
+constraints:
+- pocket:
+    binder: L
+    contacts:
+    - - A
+      - 160
+    - - A
+      - 31
+    - - A
+      - 39
+    - - A
+      - 108
+    - - A
+      - 52
+    - - A
+      - 107
+    - - A
+      - 110
+    - - A
+      - 172
+    - - A
+      - 106
+    - - A
+      - 32
+    - - A
+      - 109
+    - - A
+      - 157
+    - - A
+      - 105
+    - - A
+      - 40
+    - - A
+      - 104
+    max_distance: 6
+    force: true
+properties:
+- affinity:
+    binder: L
