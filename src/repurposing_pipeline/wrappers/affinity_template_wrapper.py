@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
+import hashlib
+import json
 import math
+import os
+import tempfile
 
 import yaml
 
@@ -84,29 +88,60 @@ def _extract_sequence(
     atoms: list[tuple[str, int, str, str, tuple[float, float, float]]],
     chain_id: str,
 ) -> tuple[str, list[tuple[int, str, str]]]:
-    seen: set[tuple[int, str]] = set()
-    residues: list[tuple[int, str, str]] = []
+    """Backward-compatible sequence view of the canonical residue mapping."""
+    sequence, unknown, _, _ = _extract_sequence_mapping(atoms, chain_id)
+    return sequence, unknown
 
+
+def _extract_sequence_mapping(
+    atoms: list[tuple[str, int, str, str, tuple[float, float, float]]],
+    chain_id: str,
+) -> tuple[str, list[tuple[int, str, str]], dict[tuple[str, int, str], int], list[tuple[str, int, str, str]]]:
+    """Return sequence and the exact PDB-identity to 1-based YAML-position map."""
+    identities: dict[tuple[str, int, str], str] = {}
     for chain, resseq, icode, resname, _ in atoms:
         if chain != chain_id:
             continue
-        key = (resseq, icode)
-        if key in seen:
-            continue
-        seen.add(key)
-        residues.append((resseq, icode, resname))
-
-    residues.sort(key=lambda t: (t[0], t[1]))
-
+        key = (chain, resseq, icode)
+        previous = identities.setdefault(key, resname)
+        if previous != resname:
+            raise ValueError(
+                "Conflicting residue names for "
+                f"{chain}:{resseq}{icode}: {previous} and {resname}"
+            )
+    ordered = [
+        (chain, resseq, icode, resname)
+        for (chain, resseq, icode), resname in identities.items()
+    ]
+    ordered.sort(key=lambda item: (item[1], item[2]))
+    mapping = {
+        (chain, resseq, icode): position
+        for position, (chain, resseq, icode, _) in enumerate(ordered, 1)
+    }
     sequence_chars: list[str] = []
     unknown: list[tuple[int, str, str]] = []
-    for resseq, icode, resname in residues:
+    for _, resseq, icode, resname in ordered:
         aa = AA3_TO_1.get(resname, "X")
         sequence_chars.append(aa)
         if aa == "X":
             unknown.append((resseq, icode, resname))
+    return "".join(sequence_chars), unknown, mapping, ordered
 
-    return "".join(sequence_chars), unknown
+
+def _atomic_json(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, indent=2, sort_keys=True)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    except Exception:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+        raise
 
 
 def build_affinity_template_from_pdb(
@@ -122,15 +157,45 @@ def build_affinity_template_from_pdb(
     if not atoms:
         raise ValueError(f"No atoms parsed from PDB: {pdb_path}")
 
-    residues = _residues_within_radius(atoms=atoms, center=center, radius=radius)
+    geometric_residues = _residues_within_radius(atoms=atoms, center=center, radius=radius)
+    residues = [residue for residue in geometric_residues if residue[0] == chain_id]
+    excluded_other_chains = [residue for residue in geometric_residues if residue[0] != chain_id]
     if not residues:
         raise ValueError("No residues found within radius for Boltz pocket constraints")
 
-    sequence, unknown = _extract_sequence(atoms=atoms, chain_id=chain_id)
+    sequence, unknown, residue_to_position, ordered_residues = _extract_sequence_mapping(
+        atoms=atoms, chain_id=chain_id,
+    )
     if not sequence:
         raise ValueError(f"Could not extract sequence for chain {chain_id}")
 
-    contacts = [[chain, int(resseq)] for chain, resseq, _, _, _ in residues]
+    contact_trace = []
+    contacts = []
+    for chain, resseq, icode, resname, distance in residues:
+        identity = (chain, resseq, icode)
+        if identity not in residue_to_position:
+            raise ValueError(f"Pocket residue is absent from YAML sequence: {identity}")
+        yaml_position = residue_to_position[identity]
+        if not 1 <= yaml_position <= len(sequence):
+            raise ValueError(f"Pocket YAML position is out of bounds: {yaml_position}")
+        mapped = ordered_residues[yaml_position - 1]
+        if mapped[:3] != identity or mapped[3] != resname:
+            raise ValueError(
+                f"Pocket mapping mismatch: selected={(chain, resseq, icode, resname)} "
+                f"mapped={mapped}"
+            )
+        contact = [chain, yaml_position]
+        contacts.append(contact)
+        contact_trace.append({
+            "chain": chain,
+            "resseq": resseq,
+            "insertion_code": icode,
+            "resname": resname,
+            "minimum_distance_angstrom": distance,
+            "yaml_position": yaml_position,
+            "yaml_contact": contact,
+            "validated_exact_match": True,
+        })
 
     data = {
         "version": 1,
@@ -172,8 +237,45 @@ def build_affinity_template_from_pdb(
     with output_yaml.open("w", encoding="utf-8") as handle:
         yaml.safe_dump(data, handle, sort_keys=False)
 
+    mapping_path = output_yaml.with_suffix(".residue_mapping.json")
+    source_hash = hashlib.sha256(pdb_path.read_bytes()).hexdigest()
+    trace = {
+        "format": "boltz-residue-mapping-v1",
+        "source_receptor": str(pdb_path.resolve()),
+        "source_receptor_sha256": source_hash,
+        "template": str(output_yaml.resolve()),
+        "chain_id": chain_id,
+        "center": list(center),
+        "radius_angstrom": radius,
+        "sequence_length": len(sequence),
+        "sequence_sha256": hashlib.sha256(sequence.encode()).hexdigest(),
+        "residue_mapping": [
+            {
+                "chain": chain,
+                "resseq": resseq,
+                "insertion_code": icode,
+                "resname": resname,
+                "yaml_position": residue_to_position[(chain, resseq, icode)],
+            }
+            for chain, resseq, icode, resname in ordered_residues
+        ],
+        "contacts": contact_trace,
+        "excluded_geometric_residues_from_other_chains": [
+            {
+                "chain": chain, "resseq": resseq, "insertion_code": icode,
+                "resname": resname, "minimum_distance_angstrom": distance,
+            }
+            for chain, resseq, icode, resname, distance in excluded_other_chains
+        ],
+    }
+    _atomic_json(mapping_path, trace)
+
     return {
         "contacts_count": len(contacts),
         "sequence_length": len(sequence),
         "unknown_residues": unknown,
+        "contacts": contacts,
+        "residue_mapping_path": str(mapping_path),
+        "residue_mapping_sha256": hashlib.sha256(mapping_path.read_bytes()).hexdigest(),
+        "excluded_other_chain_contacts": len(excluded_other_chains),
     }

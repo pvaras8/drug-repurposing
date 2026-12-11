@@ -173,20 +173,29 @@ that its pocket contacts equal those regenerated using the stated center and
 also verifies the ligand, pocket binder, and affinity property. The template's
 MSA value is replaced only in the wrapper's in-memory copy.
 
+Automatically generated affinity templates map each complete receptor identity
+`(chain, resseq, insertion_code)` to its 1-based position in the YAML sequence.
+Pocket constraints use that YAML position, not the original PDB residue number.
+An adjacent `<template>.residue_mapping.json` records the complete mapping,
+geometric distances, selected contacts, receptor hash, and exact-match
+validation. Boltz result directories are namespaced by template content hash,
+preventing corrected templates from reusing predictions made with older
+numbering.
+
 Independent 5AAN evaluation:
 
 ```bash
 cd /LUSTRE/users/pvaras/drug-repurposing
 conda run -n boltz2 python run_boltz_only.py \
   --input-csv '/LUSTRE/users/pvaras/DrugDiscoveryPipeline/input_csvs/molecule_triage_results7 (NCS1-Leu89-row_00002).csv' \
-  --template /LUSTRE/users/pvaras/DrugDiscoveryPipeline/runs/5aan_evaluate_commercial_001/02_original_evaluation/affinity_single.yaml \
+  --template /LUSTRE/users/pvaras/drug-repurposing/examples/5AAN_affinity_corrected.yaml \
   --receptor-pdbqt /LUSTRE/users/pvaras/PockLigGPT_official/pdbqts/5AAN_receptor_prepared.pdbqt \
   --pocket-center=-6.574,-11.344,19.492 \
   --msa-mode auto \
   --msa-cache-dir /LUSTRE/users/pvaras/boltz_msa_cache \
   --boltz-conda-env boltz2 \
   --runs-root /LUSTRE/users/pvaras/DrugDiscoveryPipeline/runs \
-  --run-id 5aan_boltz_only_001
+  --run-id 5aan_boltz_only_002
 ```
 
 The launcher uses up to four scheduler-visible GPUs by default. Use

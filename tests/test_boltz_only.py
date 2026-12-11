@@ -123,3 +123,28 @@ def test_protocol_output_keeps_nonpassing_completed_rows() -> None:
     assert rows[0]["passes_usual_protocol"] is False
     assert rows[0]["final_score"] == ""
     assert rows[0]["final_rank"] == ""
+
+
+def test_5aan_validation_accepts_corrected_and_rejects_legacy_numbering(
+    tmp_path: Path,
+) -> None:
+    root = Path(__file__).resolve().parents[1]
+    receptor = root / "pdbs" / "5AAN_receptor_prepared.pdbqt"
+    corrected = root / "examples" / "5AAN_affinity_corrected.yaml"
+    summary = run_boltz_only.validate_template(
+        corrected, receptor, (-6.574, -11.344, 19.492), 8.0,
+    )
+    assert [item["yaml_position"] for item in summary["validated_contact_mapping"]] == [
+        181, 182, 183, 180, 98, 90, 177, 178, 91, 179, 89,
+    ]
+
+    legacy = tmp_path / "legacy.yaml"
+    data = yaml.safe_load(corrected.read_text())
+    data["constraints"][0]["pocket"]["contacts"] = [
+        ["A", value] for value in [183, 184, 185, 182, 100, 92, 179, 180, 93, 181, 91]
+    ]
+    legacy.write_text(yaml.safe_dump(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="do not match"):
+        run_boltz_only.validate_template(
+            legacy, receptor, (-6.574, -11.344, 19.492), 8.0,
+        )

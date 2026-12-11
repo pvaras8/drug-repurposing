@@ -1,0 +1,1446 @@
+{
+  "center": [
+    -6.574,
+    -11.344,
+    19.492
+  ],
+  "chain_id": "A",
+  "contacts": [
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "minimum_distance_angstrom": 0.7747186586109842,
+      "resname": "SER",
+      "resseq": 183,
+      "validated_exact_match": true,
+      "yaml_contact": [
+        "A",
+        181
+      ],
+      "yaml_position": 181
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "minimum_distance_angstrom": 2.194716610407823,
+      "resname": "LEU",
+      "resseq": 184,
+      "validated_exact_match": true,
+      "yaml_contact": [
+        "A",
+        182
+      ],
+      "yaml_position": 182
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "minimum_distance_angstrom": 3.1583080913679074,
+      "resname": "GLY",
+      "resseq": 185,
+      "validated_exact_match": true,
+      "yaml_contact": [
+        "A",
+        183
+      ],
+      "yaml_position": 183
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "minimum_distance_angstrom": 4.170318093383287,
+      "resname": "LEU",
+      "resseq": 182,
+      "validated_exact_match": true,
+      "yaml_contact": [
+        "A",
+        180
+      ],
+      "yaml_position": 180
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "minimum_distance_angstrom": 4.859327731281354,
+      "resname": "LYS",
+      "resseq": 100,
+      "validated_exact_match": true,
+      "yaml_contact": [
+        "A",
+        98
+      ],
+      "yaml_position": 98
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "minimum_distance_angstrom": 4.95504369304651,
+      "resname": "THR",
+      "resseq": 92,
+      "validated_exact_match": true,
+      "yaml_contact": [
+        "A",
+        90
+      ],
+      "yaml_position": 90
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "minimum_distance_angstrom": 4.980177105284512,
+      "resname": "VAL",
+      "resseq": 179,
+      "validated_exact_match": true,
+      "yaml_contact": [
+        "A",
+        177
+      ],
+      "yaml_position": 177
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "minimum_distance_angstrom": 5.961574456467016,
+      "resname": "GLN",
+      "resseq": 180,
+      "validated_exact_match": true,
+      "yaml_contact": [
+        "A",
+        178
+      ],
+      "yaml_position": 178
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "minimum_distance_angstrom": 7.184813497927417,
+      "resname": "SER",
+      "resseq": 93,
+      "validated_exact_match": true,
+      "yaml_contact": [
+        "A",
+        91
+      ],
+      "yaml_position": 91
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "minimum_distance_angstrom": 7.377180084558055,
+      "resname": "ALA",
+      "resseq": 181,
+      "validated_exact_match": true,
+      "yaml_contact": [
+        "A",
+        179
+      ],
+      "yaml_position": 179
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "minimum_distance_angstrom": 7.787528105888286,
+      "resname": "ILE",
+      "resseq": 91,
+      "validated_exact_match": true,
+      "yaml_contact": [
+        "A",
+        89
+      ],
+      "yaml_position": 89
+    }
+  ],
+  "excluded_geometric_residues_from_other_chains": [],
+  "format": "boltz-residue-mapping-v1",
+  "radius_angstrom": 8.0,
+  "residue_mapping": [
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "LYS",
+      "resseq": 3,
+      "yaml_position": 1
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "LYS",
+      "resseq": 4,
+      "yaml_position": 2
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ASN",
+      "resseq": 5,
+      "yaml_position": 3
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "SER",
+      "resseq": 6,
+      "yaml_position": 4
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "LYS",
+      "resseq": 7,
+      "yaml_position": 5
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "LEU",
+      "resseq": 8,
+      "yaml_position": 6
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "LYS",
+      "resseq": 9,
+      "yaml_position": 7
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLN",
+      "resseq": 10,
+      "yaml_position": 8
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ASP",
+      "resseq": 11,
+      "yaml_position": 9
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "THR",
+      "resseq": 12,
+      "yaml_position": 10
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ILE",
+      "resseq": 13,
+      "yaml_position": 11
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ASP",
+      "resseq": 14,
+      "yaml_position": 12
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ARG",
+      "resseq": 15,
+      "yaml_position": 13
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "LEU",
+      "resseq": 16,
+      "yaml_position": 14
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "THR",
+      "resseq": 17,
+      "yaml_position": 15
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "THR",
+      "resseq": 18,
+      "yaml_position": 16
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ASP",
+      "resseq": 19,
+      "yaml_position": 17
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "THR",
+      "resseq": 20,
+      "yaml_position": 18
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "TYR",
+      "resseq": 21,
+      "yaml_position": 19
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "PHE",
+      "resseq": 22,
+      "yaml_position": 20
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "THR",
+      "resseq": 23,
+      "yaml_position": 21
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLU",
+      "resseq": 24,
+      "yaml_position": 22
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "LYS",
+      "resseq": 25,
+      "yaml_position": 23
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLU",
+      "resseq": 26,
+      "yaml_position": 24
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ILE",
+      "resseq": 27,
+      "yaml_position": 25
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ARG",
+      "resseq": 28,
+      "yaml_position": 26
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLN",
+      "resseq": 29,
+      "yaml_position": 27
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "TRP",
+      "resseq": 30,
+      "yaml_position": 28
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "HIS",
+      "resseq": 31,
+      "yaml_position": 29
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "LYS",
+      "resseq": 32,
+      "yaml_position": 30
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLY",
+      "resseq": 33,
+      "yaml_position": 31
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "PHE",
+      "resseq": 34,
+      "yaml_position": 32
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "LEU",
+      "resseq": 35,
+      "yaml_position": 33
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "LYS",
+      "resseq": 36,
+      "yaml_position": 34
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ASP",
+      "resseq": 37,
+      "yaml_position": 35
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "CYS",
+      "resseq": 38,
+      "yaml_position": 36
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "PRO",
+      "resseq": 39,
+      "yaml_position": 37
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ASN",
+      "resseq": 40,
+      "yaml_position": 38
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLY",
+      "resseq": 41,
+      "yaml_position": 39
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "LEU",
+      "resseq": 42,
+      "yaml_position": 40
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "LEU",
+      "resseq": 43,
+      "yaml_position": 41
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "THR",
+      "resseq": 44,
+      "yaml_position": 42
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLU",
+      "resseq": 45,
+      "yaml_position": 43
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLN",
+      "resseq": 46,
+      "yaml_position": 44
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLY",
+      "resseq": 47,
+      "yaml_position": 45
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "PHE",
+      "resseq": 48,
+      "yaml_position": 46
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ILE",
+      "resseq": 49,
+      "yaml_position": 47
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "LYS",
+      "resseq": 50,
+      "yaml_position": 48
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ILE",
+      "resseq": 51,
+      "yaml_position": 49
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "TYR",
+      "resseq": 52,
+      "yaml_position": 50
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "LYS",
+      "resseq": 53,
+      "yaml_position": 51
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLN",
+      "resseq": 54,
+      "yaml_position": 52
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "PHE",
+      "resseq": 55,
+      "yaml_position": 53
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "PHE",
+      "resseq": 56,
+      "yaml_position": 54
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "PRO",
+      "resseq": 57,
+      "yaml_position": 55
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ASP",
+      "resseq": 58,
+      "yaml_position": 56
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLY",
+      "resseq": 59,
+      "yaml_position": 57
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ASP",
+      "resseq": 60,
+      "yaml_position": 58
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "PRO",
+      "resseq": 61,
+      "yaml_position": 59
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "SER",
+      "resseq": 62,
+      "yaml_position": 60
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "LYS",
+      "resseq": 63,
+      "yaml_position": 61
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "PHE",
+      "resseq": 64,
+      "yaml_position": 62
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ALA",
+      "resseq": 65,
+      "yaml_position": 63
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "SER",
+      "resseq": 66,
+      "yaml_position": 64
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "LEU",
+      "resseq": 67,
+      "yaml_position": 65
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "VAL",
+      "resseq": 68,
+      "yaml_position": 66
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "PHE",
+      "resseq": 69,
+      "yaml_position": 67
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ARG",
+      "resseq": 70,
+      "yaml_position": 68
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "VAL",
+      "resseq": 71,
+      "yaml_position": 69
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "PHE",
+      "resseq": 72,
+      "yaml_position": 70
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ASP",
+      "resseq": 73,
+      "yaml_position": 71
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLU",
+      "resseq": 74,
+      "yaml_position": 72
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ASN",
+      "resseq": 75,
+      "yaml_position": 73
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ASN",
+      "resseq": 76,
+      "yaml_position": 74
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ASP",
+      "resseq": 77,
+      "yaml_position": 75
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLY",
+      "resseq": 78,
+      "yaml_position": 76
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ALA",
+      "resseq": 79,
+      "yaml_position": 77
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ILE",
+      "resseq": 80,
+      "yaml_position": 78
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLU",
+      "resseq": 81,
+      "yaml_position": 79
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "PHE",
+      "resseq": 82,
+      "yaml_position": 80
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLU",
+      "resseq": 83,
+      "yaml_position": 81
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLU",
+      "resseq": 84,
+      "yaml_position": 82
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "PHE",
+      "resseq": 85,
+      "yaml_position": 83
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ILE",
+      "resseq": 86,
+      "yaml_position": 84
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ARG",
+      "resseq": 87,
+      "yaml_position": 85
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ALA",
+      "resseq": 88,
+      "yaml_position": 86
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "LEU",
+      "resseq": 89,
+      "yaml_position": 87
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "SER",
+      "resseq": 90,
+      "yaml_position": 88
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ILE",
+      "resseq": 91,
+      "yaml_position": 89
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "THR",
+      "resseq": 92,
+      "yaml_position": 90
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "SER",
+      "resseq": 93,
+      "yaml_position": 91
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ARG",
+      "resseq": 94,
+      "yaml_position": 92
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLY",
+      "resseq": 95,
+      "yaml_position": 93
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ASN",
+      "resseq": 96,
+      "yaml_position": 94
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "LEU",
+      "resseq": 97,
+      "yaml_position": 95
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ASP",
+      "resseq": 98,
+      "yaml_position": 96
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLU",
+      "resseq": 99,
+      "yaml_position": 97
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "LYS",
+      "resseq": 100,
+      "yaml_position": 98
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "LEU",
+      "resseq": 101,
+      "yaml_position": 99
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "HIS",
+      "resseq": 102,
+      "yaml_position": 100
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "TRP",
+      "resseq": 103,
+      "yaml_position": 101
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ALA",
+      "resseq": 104,
+      "yaml_position": 102
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "PHE",
+      "resseq": 105,
+      "yaml_position": 103
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ARG",
+      "resseq": 106,
+      "yaml_position": 104
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "LEU",
+      "resseq": 107,
+      "yaml_position": 105
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "TYR",
+      "resseq": 108,
+      "yaml_position": 106
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ASP",
+      "resseq": 109,
+      "yaml_position": 107
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "VAL",
+      "resseq": 110,
+      "yaml_position": 108
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ASP",
+      "resseq": 111,
+      "yaml_position": 109
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ASN",
+      "resseq": 112,
+      "yaml_position": 110
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ASP",
+      "resseq": 113,
+      "yaml_position": 111
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLY",
+      "resseq": 114,
+      "yaml_position": 112
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "TYR",
+      "resseq": 115,
+      "yaml_position": 113
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ILE",
+      "resseq": 116,
+      "yaml_position": 114
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "THR",
+      "resseq": 117,
+      "yaml_position": 115
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ARG",
+      "resseq": 118,
+      "yaml_position": 116
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLU",
+      "resseq": 119,
+      "yaml_position": 117
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLU",
+      "resseq": 120,
+      "yaml_position": 118
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "MET",
+      "resseq": 121,
+      "yaml_position": 119
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "TYR",
+      "resseq": 122,
+      "yaml_position": 120
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ASN",
+      "resseq": 123,
+      "yaml_position": 121
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ILE",
+      "resseq": 124,
+      "yaml_position": 122
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "VAL",
+      "resseq": 125,
+      "yaml_position": 123
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ASP",
+      "resseq": 126,
+      "yaml_position": 124
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ALA",
+      "resseq": 127,
+      "yaml_position": 125
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ILE",
+      "resseq": 128,
+      "yaml_position": 126
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "TYR",
+      "resseq": 129,
+      "yaml_position": 127
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLN",
+      "resseq": 130,
+      "yaml_position": 128
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "MET",
+      "resseq": 131,
+      "yaml_position": 129
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "VAL",
+      "resseq": 132,
+      "yaml_position": 130
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLY",
+      "resseq": 133,
+      "yaml_position": 131
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLN",
+      "resseq": 134,
+      "yaml_position": 132
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLN",
+      "resseq": 135,
+      "yaml_position": 133
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "PRO",
+      "resseq": 136,
+      "yaml_position": 134
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLN",
+      "resseq": 137,
+      "yaml_position": 135
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "THR",
+      "resseq": 138,
+      "yaml_position": 136
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLU",
+      "resseq": 139,
+      "yaml_position": 137
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ASP",
+      "resseq": 140,
+      "yaml_position": 138
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLU",
+      "resseq": 141,
+      "yaml_position": 139
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ASN",
+      "resseq": 142,
+      "yaml_position": 140
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "THR",
+      "resseq": 143,
+      "yaml_position": 141
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "PRO",
+      "resseq": 144,
+      "yaml_position": 142
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLN",
+      "resseq": 145,
+      "yaml_position": 143
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "LYS",
+      "resseq": 146,
+      "yaml_position": 144
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ARG",
+      "resseq": 147,
+      "yaml_position": 145
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "VAL",
+      "resseq": 148,
+      "yaml_position": 146
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ASP",
+      "resseq": 149,
+      "yaml_position": 147
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "LYS",
+      "resseq": 150,
+      "yaml_position": 148
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ILE",
+      "resseq": 151,
+      "yaml_position": 149
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "PHE",
+      "resseq": 152,
+      "yaml_position": 150
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ASP",
+      "resseq": 153,
+      "yaml_position": 151
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLN",
+      "resseq": 154,
+      "yaml_position": 152
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "MET",
+      "resseq": 155,
+      "yaml_position": 153
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ASP",
+      "resseq": 156,
+      "yaml_position": 154
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "LYS",
+      "resseq": 157,
+      "yaml_position": 155
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ASN",
+      "resseq": 158,
+      "yaml_position": 156
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "HIS",
+      "resseq": 159,
+      "yaml_position": 157
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ASP",
+      "resseq": 160,
+      "yaml_position": 158
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ASP",
+      "resseq": 161,
+      "yaml_position": 159
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ARG",
+      "resseq": 162,
+      "yaml_position": 160
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "LEU",
+      "resseq": 163,
+      "yaml_position": 161
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "THR",
+      "resseq": 164,
+      "yaml_position": 162
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "LEU",
+      "resseq": 165,
+      "yaml_position": 163
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLU",
+      "resseq": 166,
+      "yaml_position": 164
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLU",
+      "resseq": 167,
+      "yaml_position": 165
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "PHE",
+      "resseq": 168,
+      "yaml_position": 166
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ARG",
+      "resseq": 169,
+      "yaml_position": 167
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLU",
+      "resseq": 170,
+      "yaml_position": 168
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLY",
+      "resseq": 171,
+      "yaml_position": 169
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "SER",
+      "resseq": 172,
+      "yaml_position": 170
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "LYS",
+      "resseq": 173,
+      "yaml_position": 171
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ALA",
+      "resseq": 174,
+      "yaml_position": 172
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ASP",
+      "resseq": 175,
+      "yaml_position": 173
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "PRO",
+      "resseq": 176,
+      "yaml_position": 174
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ARG",
+      "resseq": 177,
+      "yaml_position": 175
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "MET",
+      "resseq": 178,
+      "yaml_position": 176
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "VAL",
+      "resseq": 179,
+      "yaml_position": 177
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLN",
+      "resseq": 180,
+      "yaml_position": 178
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "ALA",
+      "resseq": 181,
+      "yaml_position": 179
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "LEU",
+      "resseq": 182,
+      "yaml_position": 180
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "SER",
+      "resseq": 183,
+      "yaml_position": 181
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "LEU",
+      "resseq": 184,
+      "yaml_position": 182
+    },
+    {
+      "chain": "A",
+      "insertion_code": "",
+      "resname": "GLY",
+      "resseq": 185,
+      "yaml_position": 183
+    }
+  ],
+  "sequence_length": 183,
+  "sequence_sha256": "7386e4dec7b17312a949267695107a15f9f99cbdb30e14318696ea017d74f63c",
+  "source_receptor": "pdbs/5AAN_receptor_prepared.pdbqt",
+  "source_receptor_sha256": "6cf0e00c03f6fd0066e85662c884c7f5cca3f9e36d44363e270e790e804431c7",
+  "template": "examples/5AAN_affinity_corrected.yaml"
+}
+
+

@@ -25,7 +25,7 @@ from repurposing_pipeline.io import (
 )
 from repurposing_pipeline.ranking import score_boltz
 from repurposing_pipeline.wrappers.affinity_template_wrapper import (
-    _extract_sequence,
+    _extract_sequence_mapping,
     _parse_atoms,
     _residues_within_radius,
 )
@@ -129,7 +129,9 @@ def validate_template(
         atoms = _parse_atoms(receptor_pdbqt.read_text(encoding="utf-8", errors="ignore").splitlines())
         if not atoms:
             raise ValueError(f"No receptor atoms parsed from {receptor_pdbqt}")
-        receptor_sequence, unknown = _extract_sequence(atoms, chain_id=protein_id)
+        receptor_sequence, unknown, residue_to_position, ordered_residues = (
+            _extract_sequence_mapping(atoms, chain_id=protein_id)
+        )
         if receptor_sequence != template_sequence:
             raise ValueError(
                 "Template protein sequence does not match the expected receptor "
@@ -140,12 +142,34 @@ def validate_template(
             "receptor_unknown_residues": unknown,
         })
         if pocket_center is not None:
-            expected_contacts = [
-                [str(chain), int(resseq)]
-                for chain, resseq, _, _, _ in _residues_within_radius(
+            selected_residues = [
+                residue for residue in _residues_within_radius(
                     atoms=atoms, center=pocket_center, radius=pocket_radius,
                 )
+                if residue[0] == protein_id
             ]
+            expected_contacts = []
+            validated_contacts = []
+            for chain, resseq, icode, resname, distance in selected_residues:
+                identity = (chain, resseq, icode)
+                if identity not in residue_to_position:
+                    raise ValueError(f"Pocket residue is absent from template sequence: {identity}")
+                yaml_position = residue_to_position[identity]
+                mapped = ordered_residues[yaml_position - 1]
+                if mapped != (chain, resseq, icode, resname):
+                    raise ValueError(
+                        f"Pocket mapping mismatch: selected={(chain, resseq, icode, resname)} "
+                        f"mapped={mapped}"
+                    )
+                expected_contacts.append([chain, yaml_position])
+                validated_contacts.append({
+                    "chain": chain,
+                    "resseq": resseq,
+                    "insertion_code": icode,
+                    "resname": resname,
+                    "minimum_distance_angstrom": distance,
+                    "yaml_position": yaml_position,
+                })
             if contacts != expected_contacts:
                 raise ValueError(
                     "Template pocket contacts do not match the expected receptor, center, "
@@ -153,6 +177,7 @@ def validate_template(
                 )
             summary["pocket_center"] = list(pocket_center)
             summary["pocket_radius"] = pocket_radius
+            summary["validated_contact_mapping"] = validated_contacts
     elif pocket_center is not None:
         raise ValueError("--pocket-center requires --receptor-pdbqt for validation")
     return summary

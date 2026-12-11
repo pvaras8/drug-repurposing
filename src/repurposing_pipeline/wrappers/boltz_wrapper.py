@@ -67,6 +67,7 @@ def run_boltz_parallel(
         }
 
     template = yaml.safe_load(template_path.read_text(encoding="utf-8"))
+    template_hash = hashlib.sha256(template_path.read_bytes()).hexdigest()[:16]
     msa_started = time.perf_counter()
     prepared_msas = []
     if msa_mode == "empty":
@@ -95,8 +96,9 @@ def run_boltz_parallel(
     msa_elapsed = time.perf_counter() - msa_started
     # Prediction artifacts are configuration-namespaced, so old empty-MSA
     # JSON files can never satisfy an MSA-enabled run (or vice versa).
-    logs_dir = logs_dir / msa_namespace
-    boltz_results_dir = boltz_results_dir / msa_namespace
+    result_namespace = f"template_{template_hash}_{msa_namespace}"
+    logs_dir = logs_dir / result_namespace
+    boltz_results_dir = boltz_results_dir / result_namespace
     logs_dir.mkdir(parents=True, exist_ok=True)
     boltz_results_dir.mkdir(parents=True, exist_ok=True)
     msa_sources = sorted({item.source for item in prepared_msas}) or ["empty"]
