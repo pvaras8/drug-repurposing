@@ -167,3 +167,26 @@ boltz_results_*/
 
 # Repurposing pipeline run artifacts
 runs/
+
+# Local configuration, credentials and generated artifacts
+.env.*
+!.env.example
+.aws/
+credentials*
+secrets*
+*.pem
+*.key
+*.local.yaml
+*.local.yml
+*.local.json
+/checkpoints/
+/cache/
+/.cache/
+/outputs/
+/results/
+/indices/
+*.ckpt
+*.pt
+*.pth
+*.safetensors
+/.boltz_msa_cache/
